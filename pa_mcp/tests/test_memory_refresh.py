@@ -50,8 +50,9 @@ class MemoryRefreshSurvivesLinearFailure(unittest.TestCase):
 
     def test_refresh_returns_note_when_project_states_raises(self) -> None:
         # Raise the class the client really raises; a second copy of it is
-        # exactly the regression.
-        error = sys.modules[type(self.server._linear).__module__].LinearError
+        # exactly the regression. Read it off the class, because a client loaded
+        # as a standalone file isn't in sys.modules.
+        error = type(self.server._linear).__init__.__globals__["LinearError"]
         with mock.patch.object(
             self.server._linear, "project_states", side_effect=error(1, "", "boom", [])
         ):
