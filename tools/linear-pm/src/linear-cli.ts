@@ -83,6 +83,24 @@ async function searchByTitle(query: string) {
   return issues.nodes;
 }
 
+interface ResolvedLabels {
+  labelIds: string[];
+  unknown: string[];
+}
+
+async function resolveLabels(names: string[]): Promise<ResolvedLabels> {
+  const all = await client.issueLabels({ first: 200 });
+  const byName = new Map(all.nodes.map((l) => [l.name.toLowerCase(), l.id]));
+  const labelIds: string[] = [];
+  const unknown: string[] = [];
+  for (const name of names) {
+    const id = byName.get(name.toLowerCase());
+    if (id !== undefined) labelIds.push(id);
+    else unknown.push(name);
+  }
+  return { labelIds, unknown };
+}
+
 const PRIORITY_NAMES: Record<string, number> = {
   none: 0,
   urgent: 1,
@@ -602,13 +620,7 @@ async function createIssue(args: string[]) {
   const team = await getTeam();
   const stateMap = await getStates(team.id);
 
-  const allLabels = await client.issueLabels({ first: 200 });
-  const labelMap: Record<string, string> = {};
-  for (const l of allLabels.nodes) labelMap[l.name.toLowerCase()] = l.id;
-
-  const labelIds = (data.labels || [])
-    .map((name: string) => labelMap[name.toLowerCase()])
-    .filter(Boolean) as string[];
+  const { labelIds, unknown } = await resolveLabels(data.labels || []);
 
   const stateId = stateMap[data.state || "Triage"] || stateMap["Backlog"];
   const result = await client.createIssue({
@@ -626,6 +638,15 @@ async function createIssue(args: string[]) {
   if (issue) {
     console.log(`Created ${issue.identifier}: ${issue.title}`);
     console.log(`URL: ${issue.url}`);
+    // Losing a capture over a misspelt label would be worse than creating it
+    // without one, so say what was dropped. On stdout, because that is the only
+    // stream LinearClient hands back to the agent.
+    if (unknown.length > 0) {
+      console.log(`Warning: created without unknown label(s): ${unknown.join(", ")}`);
+    }
+    if (data.state && !stateMap[data.state]) {
+      console.log(`Warning: unknown state "${data.state}"; created in Backlog`);
+    }
   }
 }
 
@@ -667,14 +688,14 @@ async function updateIssue() {
   }
 
   if (data.labels) {
-    const allLabels = await client.issueLabels({ first: 200 });
-    const labelMap: Record<string, string> = {};
-    for (const l of allLabels.nodes) labelMap[l.name.toLowerCase()] = l.id;
-
-    const labelIds = (data.labels as string[])
-      .map((name: string) => labelMap[name.toLowerCase()])
-      .filter(Boolean);
-
+    const { labelIds, unknown } = await resolveLabels(data.labels as string[]);
+    // `labelIds` replaces the issue's whole label set, so writing only the names
+    // that resolved would strip labels the caller meant to keep.
+    if (unknown.length > 0) {
+      console.error(`Unknown label(s): ${unknown.join(", ")}`);
+      console.error(`Nothing written to ${issue.identifier}: 'labels' replaces the whole set.`);
+      process.exit(1);
+    }
     if (labelIds.length > 0) updatePayload.labelIds = labelIds;
   }
 
