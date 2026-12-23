@@ -30,6 +30,7 @@ import tempfile
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import Flow, InstalledAppFlow
 
 SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"]
@@ -72,6 +73,8 @@ def _finish(response: str) -> None:
     flow.code_verifier = state["code_verifier"]
     flow.fetch_token(code=code)
     creds = flow.credentials
+    if not _granted_exactly(creds, SCOPES):
+        raise SystemExit("Google granted something other than read-only calendar. Nothing saved.")
     token_out = Path(state["token_out"])
     token_out.parent.mkdir(parents=True, exist_ok=True)
     token_out.write_text(creds.to_json(), encoding="utf-8")
@@ -81,15 +84,18 @@ def _finish(response: str) -> None:
     print(f"Has refresh token: {bool(creds.refresh_token)}")
 
 
+def _granted_exactly(creds: Credentials, scopes: list[str]) -> bool:
+    """Whether Google granted these permissions and no others."""
+    granted = creds.granted_scopes or []
+    return set(granted.split() if isinstance(granted, str) else granted) == set(scopes)
+
+
 def _gmail(client_secret: Path, token_out: Path) -> None:
     flow = InstalledAppFlow.from_client_secrets_file(str(client_secret), scopes=GMAIL_SCOPES)
     creds = flow.run_local_server(
         host="127.0.0.1", port=0, access_type="offline", prompt="consent", open_browser=True
     )
-    granted = creds.granted_scopes or []
-    if isinstance(granted, str):
-        granted = granted.split()
-    if set(granted) != set(GMAIL_SCOPES) or not creds.refresh_token:
+    if not _granted_exactly(creds, GMAIL_SCOPES) or not creds.refresh_token:
         raise SystemExit("Google granted something other than read-only mail. Nothing was saved.")
     token_out.parent.mkdir(parents=True, exist_ok=True)
     token_out.write_text(creds.to_json(), encoding="utf-8")

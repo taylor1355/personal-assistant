@@ -2,8 +2,9 @@
 
 It holds senders, verdicts and unsubscribe links, never a subject or any text.
 That is still private, so the file lives outside the repo and nothing here logs
-or prints a row. It has two uses: proposals need to see how a sender was sorted
-before, and a proposal the user already answered must not come back.
+or prints a row. It has three uses: mail that couldn't be sorted yet must not be
+lost, proposals need to see how a sender was sorted before, and a proposal the
+user already answered must not come back.
 """
 from __future__ import annotations
 
@@ -36,6 +37,11 @@ class DecisionStore:
             CREATE TABLE IF NOT EXISTS decisions (
                 message_id TEXT PRIMARY KEY, sorted_at TEXT NOT NULL, decision TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS waiting (
+                position INTEGER PRIMARY KEY, message_id TEXT UNIQUE NOT NULL,
+                found_at TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS looked (at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS answers (
                 kind TEXT NOT NULL, sender TEXT NOT NULL, answered_at TEXT NOT NULL,
                 approved INTEGER NOT NULL, PRIMARY KEY (kind, sender)
@@ -54,16 +60,50 @@ class DecisionStore:
     ) -> None:
         self._db.close()
 
+    def enqueue(self, message_ids: Iterable[str], now: datetime) -> None:
+        """Remember mail to sort, in the order given. Mail already sorted or waiting is skipped."""
+        with self._db:
+            self._db.executemany(
+                "INSERT OR IGNORE INTO waiting (message_id, found_at) SELECT ?, ?"
+                " WHERE NOT EXISTS (SELECT 1 FROM decisions WHERE message_id = ?)",
+                [(m, _utc(now), m) for m in message_ids],
+            )
+
+    def waiting(self) -> list[str]:
+        """Mail to sort. What failed before comes last, so that it can't hold up the rest."""
+        rows = self._db.execute("SELECT message_id FROM waiting ORDER BY tries, position")
+        return [row[0] for row in rows]
+
+    def last_look(self) -> datetime | None:
+        """When mail was last looked for, or None the first time."""
+        row = self._db.execute("SELECT at FROM looked").fetchone()
+        return datetime.fromisoformat(row[0]) if row else None
+
+    def record_look(self, now: datetime) -> None:
+        with self._db:
+            self._db.execute("DELETE FROM looked")
+            self._db.execute("INSERT INTO looked VALUES (?)", (_utc(now),))
+
     def add(self, decisions: Iterable[Decision], now: datetime) -> None:
         """Save decisions in the order given. A message already there keeps its first one."""
         rows = [(d.message_id, _utc(now), d.model_dump_json()) for d in decisions]
         with self._db:
             self._db.executemany("INSERT OR IGNORE INTO decisions VALUES (?, ?, ?)", rows)
+            self._db.executemany("DELETE FROM waiting WHERE message_id = ?", [r[:1] for r in rows])
 
-    def known(self, message_ids: Iterable[str]) -> set[str]:
-        """Which of these messages were sorted before."""
-        query = "SELECT 1 FROM decisions WHERE message_id = ?"
-        return {m for m in message_ids if self._db.execute(query, (m,)).fetchone()}
+    def drop(self, message_ids: Iterable[str]) -> None:
+        """Stop waiting for mail that no longer exists."""
+        with self._db:
+            self._db.executemany(
+                "DELETE FROM waiting WHERE message_id = ?", [(m,) for m in message_ids]
+            )
+
+    def record_failure(self, message_ids: Iterable[str]) -> None:
+        with self._db:
+            self._db.executemany(
+                "UPDATE waiting SET tries = tries + 1 WHERE message_id = ?",
+                [(m,) for m in message_ids],
+            )
 
     def decisions(self) -> list[Decision]:
         """Everything remembered, oldest first."""
@@ -73,6 +113,7 @@ class DecisionStore:
     def forget_old(self, now: datetime) -> None:
         with self._db:
             self._db.execute("DELETE FROM decisions WHERE sorted_at < ?", (_utc(now - KEEP),))
+            self._db.execute("DELETE FROM waiting WHERE found_at < ?", (_utc(now - KEEP),))
 
     def record_answer(
         self, kind: ProposalKind, sender: str, approved: bool, now: datetime

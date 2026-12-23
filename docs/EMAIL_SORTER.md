@@ -6,7 +6,7 @@ Sorts mail on the PC with approved rules and a local model. So far it only reads
 
 | Where | What |
 |---|---|
-| The data folder on the PC | The read-only Gmail sign-in, the approved rules (`rules.yaml`), and a record of decisions: message id, sender, category and unsubscribe link, for 100 days. Never a subject or any text |
+| The data folder on the PC | The read-only Gmail sign-in, the approved rules (`rules.yaml`), and a record of decisions: message id, sender, category and unsubscribe link, for 100 days, plus the ids of mail still to sort. Never a subject or any text |
 | Its output | Counts only |
 | Google | Requests to read mail |
 | Anywhere else | Nothing |

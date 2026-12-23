@@ -90,7 +90,7 @@ def propose_rules(
     proposals = []
     for (sender, authenticated), group in _by_sender(decisions).items():
         if not authenticated or sender in answered:
-            continue  # no rule would match forged mail
+            continue  # no rule matches forged mail, and an answer stands
         by_model = [d for d in group if d.verdict.source is Source.model]
         if len(by_model) < min_count or rules.category_for(sender) is not None:
             continue

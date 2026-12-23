@@ -11,7 +11,13 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from personal_assistant_agent.mail import gmail as gmail_module
-from personal_assistant_agent.mail.gmail import READONLY_SCOPE, Gmail, GmailError, SignInError
+from personal_assistant_agent.mail.gmail import (
+    READONLY_SCOPE,
+    Gmail,
+    GmailError,
+    GoneError,
+    SignInError,
+)
 
 SIGN_IN = {
     "client_id": "made-up-id",
@@ -175,6 +181,12 @@ def test_odd_answers_are_errors_that_quote_nothing(
 def test_unreadable_message_is_an_error(gmail: Gmail, google: FakeGoogle, answer: dict[str, Any]):
     google.answers["/messages/a1"] = [(200, answer)]
     with pytest.raises(GmailError, match="can't read"):
+        gmail.raw("a1")
+
+
+def test_deleted_message_is_told_apart(gmail: Gmail, google: FakeGoogle):
+    google.answers["/messages/a1"] = [(404, {})]
+    with pytest.raises(GoneError):
         gmail.raw("a1")
 
 

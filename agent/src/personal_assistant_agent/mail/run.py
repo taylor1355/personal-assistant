@@ -12,14 +12,14 @@ import argparse
 import sys
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import yaml
 from pydantic import TypeAdapter, ValidationError
 
-from personal_assistant_agent.mail.gmail import Gmail, GmailError, SignInError
+from personal_assistant_agent.mail.gmail import Gmail, GmailError, GoneError, SignInError
 from personal_assistant_agent.mail.local_model import LocalModel, LocalModelError
 from personal_assistant_agent.mail.message import MailMessage, parse_message
 from personal_assistant_agent.mail.rules import Rule, RuleBook, RuleConflictError, Source
@@ -29,7 +29,12 @@ from personal_assistant_agent.mail.store import DecisionStore
 SIGN_IN_FILE = "gmail_sign_in.json"
 RULES_FILE = "rules.yaml"
 DECISIONS_FILE = "decisions.sqlite"
-LOOK_BACK = timedelta(days=2)
+# How far back the first run looks.
+FIRST_LOOK = timedelta(days=2)
+# Later runs start before the last one, for mail that Gmail listed late.
+OVERLAP = timedelta(days=1)
+# Months of ordinary mail. Reaching it means that older mail was missed.
+MAX_FOUND = 5000
 MAX_PER_RUN = 50
 # One message may be unreadable. A second failure means Gmail is.
 _MAX_FAILURES = 2
@@ -46,17 +51,21 @@ class _Fetched:
     gmail: Gmail
     ids: Sequence[str]
     problem: str | None = None
+    failed: list[str] = field(default_factory=list)
+    gone: list[str] = field(default_factory=list)
 
     def __iter__(self) -> Iterator[MailMessage]:
-        failures = 0
         for message_id in self.ids:
             try:
                 raw = self.gmail.raw(message_id)
+            except GoneError:
+                self.gone.append(message_id)
+                continue
             except GmailError as exc:
                 # Never raised on: what was sorted so far still has to be saved.
                 self.problem = str(exc)
-                failures += 1
-                if failures >= _MAX_FAILURES or isinstance(exc, SignInError):
+                self.failed.append(message_id)
+                if len(self.failed) >= _MAX_FAILURES or isinstance(exc, SignInError):
                     return
                 continue
             yield parse_message(message_id, raw)
@@ -81,21 +90,34 @@ def run_once(
     now: datetime,
     has_room: Callable[[], bool] = lambda: True,
 ) -> list[str]:
-    """Sort mail that arrived lately and wasn't sorted yet. Returns counts, one per line."""
+    """Find new mail, then sort what is waiting. Returns counts, one per line.
+
+    Found mail is written down before it is sorted. So a late run, a long
+    backlog or a model that is down delays mail, but never loses it.
+    """
     rules = load_rules(data / RULES_FILE)
     with DecisionStore(data / DECISIONS_FILE) as store:
-        ids = gmail.new_ids(now - LOOK_BACK, limit=500)
-        known = store.known(ids)
-        # Oldest first, so that the record keeps the order in which mail came.
-        new = [message_id for message_id in reversed(ids) if message_id not in known]
-        fetched = _Fetched(gmail, new[:MAX_PER_RUN])
+        last = store.last_look()
+        ids = gmail.new_ids(last - OVERLAP if last else now - FIRST_LOOK, limit=MAX_FOUND)
+        store.enqueue(reversed(ids), now)  # Gmail lists the newest first
+        store.record_look(now)
+        fetched = _Fetched(gmail, store.waiting()[:MAX_PER_RUN])
         result = sort_mail(fetched, rules, reader, has_room)
         store.add(result.decisions, now)
+        store.drop(fetched.gone)
+        store.record_failure([*fetched.failed, *(result.waiting if result.problem else ())])
         store.forget_old(now)
-    return _summary(result, left=len(new) - len(result.decisions), problem=fetched.problem)
+        problems = [
+            f"more than {MAX_FOUND} new messages, so the oldest were missed"
+            if len(ids) >= MAX_FOUND
+            else None,
+            result.problem,
+            fetched.problem,
+        ]
+        return _summary(result, len(store.waiting()), [p for p in problems if p])
 
 
-def _summary(result: SortResult, left: int, problem: str | None) -> list[str]:
+def _summary(result: SortResult, left: int, problems: Sequence[str]) -> list[str]:
     verdicts = [d.verdict for d in result.decisions]
     by_rule = sum(v.source is Source.rule for v in verdicts)
     categories = Counter(v.category.value if v.category else "unsure" for v in verdicts)
@@ -104,7 +126,7 @@ def _summary(result: SortResult, left: int, problem: str | None) -> list[str]:
         *(f"  {name}: {count}" for name, count in sorted(categories.items())),
         f"from a sender Gmail confirmed: {sum(d.authenticated for d in result.decisions)}",
         f"left for the next run: {left}",
-        *(f"problem: {text}" for text in (result.problem, problem) if text),
+        *(f"problem: {text}" for text in problems),
     ]
 
 

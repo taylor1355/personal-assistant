@@ -41,6 +41,10 @@ class SignInError(GmailError):
     """The user has to sign in again. Trying again won't help."""
 
 
+class GoneError(GmailError):
+    """The message was deleted since it was found."""
+
+
 class _SignIn(BaseModel):
     """The file that ``scripts/google_oauth_setup.py gmail`` writes."""
 
@@ -111,6 +115,8 @@ class Gmail:
         if status == 401:  # keys last about an hour
             self._key = self._new_key()
             status, data = self._request_get(path)
+        if status == 404:
+            raise GoneError("a message no longer exists")
         if status != 200:
             raise GmailError(f"Gmail answered with status {status}")
         return _json_object(data)
