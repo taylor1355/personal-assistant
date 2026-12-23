@@ -1,6 +1,8 @@
 # Architecture
 
-Reference for the design of `personal-assistant`. The shape is considered stable; specific tools, subagents, and config keys evolve as work progresses.
+> **This describes the first design, and most of it isn't what runs.** Hermes Agent replaced the NeMo runtime, and a Python applier replaced the Go executor. The dispatcher, SMS, sync and devops services were never built, and there is no container. See [What runs today](../README.md#what-runs-today). The proposal queue section is current.
+
+Reference for the original design of `personal-assistant`.
 
 Linked specs:
 - [PROPOSAL_FORMAT.md](PROPOSAL_FORMAT.md) — proposal file schema

@@ -28,7 +28,7 @@ scan across `PA_DEV_REPOS`; see [docs/DEV_ATTENTION.md](../docs/DEV_ATTENTION.md
 ```bash
 cd pa_mcp
 uv venv --python 3.11
-uv pip install mcp pyyaml                              # core
+uv pip install "mcp<2" pyyaml                          # core; 2.x renamed FastMCP
 uv pip install google-auth-oauthlib google-api-python-client   # calendar_read (optional)
 ```
 
@@ -66,7 +66,7 @@ PA_REPO_ROOT=<repo> VAULT_ROOT=<vault> .venv/Scripts/python.exe \
 
 ## Hermes wiring
 
-> On Windows, `HERMES_HOME` is `%LOCALAPPDATA%\hermes` (not `~/.hermes`).
+> On Windows, `HERMES_HOME` defaults to `%LOCALAPPDATA%\hermes` (not `~/.hermes`).
 > Hermes also needs its MCP **client**: `uv pip install -e ".[mcp]"` in the clone.
 
 Set the local provider (writes the active config — a hand-edited `model:` block
@@ -75,7 +75,7 @@ does not register):
 ```bash
 hermes config set model.provider custom
 hermes config set model.base_url http://localhost:11434/v1
-hermes config set model.default gpt-oss:20b
+hermes config set model.default qwen3.6:27b
 hermes config set model.api_key ollama          # Ollama ignores it; SDK needs non-empty
 ```
 
@@ -97,6 +97,6 @@ platform_toolsets:
 Verify and run:
 
 ```bash
-hermes mcp test pa-tools                          # -> Connected / 15 tools
+hermes mcp test pa-tools                          # -> Connected / 18 tools
 hermes --ignore-rules -z "brief me on my vault and Linear board"
 ```

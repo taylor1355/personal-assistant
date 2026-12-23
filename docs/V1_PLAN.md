@@ -11,7 +11,7 @@ A self-hosted assistant on the user's Windows desktop:
 
 - **Harness:** [Hermes Agent](https://github.com/nousresearch/hermes-agent) (local), cloned at `C:\Users\taylor\Dev\hermes-agent`. The gateway auto-starts at login (real Startup item → `C:\Users\taylor\Dev\hermes-home\gateway-service\Hermes_Gateway.cmd`).
 - **Model:** `qwen3.6:27b` on Ollama (fully local). `gpt-oss:20b` was the spike model (too weak at multi-tool skills); full benchmark = **PA-23**.
-- **Interface:** Telegram bot `@PersonalAssistant1355_bot`, two-way chat, locked to Taylor's chat id `8625635323`.
+- **Interface:** Telegram bot, two-way chat, locked to the user's chat id (both live in the Hermes config on the PC).
 - **Value layer:** the `pa-tools` MCP server (`pa_mcp/pa_tools_server.py`) — 14 tools: `vault_read/list`, `linear_board/todo/next/issue/search` + `linear_create/comment/set_state/set_priority/link`, `today`, `assistant_write` (scoped to `00 - Assistant/`). Reuses the existing `read_vault_file` + `LinearClient` (no NeMo dep).
 - **Lockdown:** `platform_toolsets` gives the agent only `mcp-pa-tools, skills, memory(, messaging)` — **no `terminal`/`file`**, so it cannot mutate user state outside the typed tools. The proposal-queue invariant, enforced by construction.
 - **Skills:** `daily-briefing` (7am `hermes cron`, delivered to Telegram + archived to `00 - Assistant/Briefings/`) and `plan-work` (drafts a sequenced plan to `00 - Assistant/Plans/`; creates Linear issues only on explicit confirm). Both in `pa_mcp/skills/`, loaded via `skills.external_dirs`.
