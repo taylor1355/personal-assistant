@@ -66,5 +66,6 @@ A rule only matches mail that Gmail tied to that sender.
 
 ## Limits
 
+- The sorter's account protects the sign-in and the record, not the text on its way to the model. Ollama normally runs in your account. A session that runs as you could turn on Ollama's debug log, or put another program on its port, and see the mail that is sorted from then on. Nothing does this by accident, but it's a gap. Closing it means running Ollama in an account of its own (PA-24).
 - The run doesn't check whether the PC is busy yet. The shared compute pool (PA-147) will do that, so run it by hand until then.
 - If the output says that Gmail confirmed almost no senders, Gmail's headers differ from what `mail/message.py` expects. Rules and unsubscribes then stay off, which is the safe side.
