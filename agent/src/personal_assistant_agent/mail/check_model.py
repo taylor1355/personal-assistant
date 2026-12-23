@@ -14,9 +14,10 @@ import sys
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Annotated
 
 import yaml
-from pydantic import BaseModel, ConfigDict, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from personal_assistant_agent.mail.local_model import DEFAULT_URL, LocalModel, LocalModelError
 from personal_assistant_agent.mail.message import MailMessage, UnsubscribeKind
@@ -48,7 +49,7 @@ class Sample(BaseModel):
 
 def load_samples(path: Path = SAMPLES_PATH) -> list[Sample]:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    return TypeAdapter(list[Sample]).validate_python(data)
+    return TypeAdapter(Annotated[list[Sample], Field(min_length=1)]).validate_python(data)
 
 
 def report(
@@ -65,10 +66,11 @@ def report(
         start = clock()
         verdict = read(sample.as_message())
         seconds.append(clock() - start)
-        replies_right += verdict.needs_reply is sample.needs_reply
         if verdict.category is None:
             unsure += 1
-        elif verdict.category is sample.category:
+            continue
+        replies_right += verdict.needs_reply is sample.needs_reply
+        if verdict.category is sample.category:
             right += 1
         else:
             sure = verdict.confidence is Confidence.high
@@ -80,7 +82,7 @@ def report(
     total = len(samples)
     return [
         f"category right: {right} of {total}",
-        f"needs a reply right: {replies_right} of {total}",
+        f"needs a reply right: {replies_right} of {total - unsure} answers",
         f"sure and wrong: {sure_and_wrong}",
         f"not in the format: {unsure}",
         f"seconds per email: first {seconds[0]:.1f}, slowest after that"

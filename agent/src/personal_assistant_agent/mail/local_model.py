@@ -92,12 +92,14 @@ class LocalModel:
         self.model = model
         self._host, self._port = _loopback(url)
         self._timeout = timeout
-        self._checked = False
 
     def read(self, message: MailMessage) -> Verdict:
-        """Sort one message. An answer that isn't exactly in the format is unsure."""
-        if not self._checked:
-            self.check_local()
+        """Sort one message. An answer that isn't exactly in the format is unsure.
+
+        Checks where the model is every time, because the model behind a name can
+        be replaced while the sorter runs. That costs little next to the answer.
+        """
+        self.check_local()
         email = {"from": message.sender, "subject": message.subject, "text": message.text}
         response = self._request(
             "POST",
@@ -118,7 +120,7 @@ class LocalModel:
                 },
             },
         )
-        # The model behind a name can be replaced while the sorter runs.
+        # Too late for this message, but it stops the next one.
         self._refuse_remote(response)
         return _verdict(response)
 
@@ -139,7 +141,6 @@ class LocalModel:
                 size = entry.get("size")
                 if not isinstance(size, int) or size < _MIN_WEIGHT_BYTES:
                     raise NotLocalError(f"Ollama has no weights for {self.model} on this PC")
-                self._checked = True
                 return
         raise LocalModelError(f"Ollama has no model called {self.model} on this PC")
 
@@ -151,7 +152,6 @@ class LocalModel:
 
     def _refuse_remote(self, response: dict[str, Any]) -> None:
         if response.get("remote_host") or response.get("remote_model"):
-            self._checked = False
             raise NotLocalError(f"Ollama runs {self.model} on another machine")
 
     def _request(

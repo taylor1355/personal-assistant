@@ -58,7 +58,7 @@ New tasks flow in without manual effort.
 - **PA-15** — research skill *(also powers the agentic daily "teach me something")*
 - **PA-25** applier diff-mode · **PA-26** multi-op refactor proposals
 - **PA-22** test layer · **PA-23** model benchmark
-- **PA-16** Goodreads sync · **PA-17** devops PR submission (v2) · **PA-24** Gmail/inbox *(deprioritized)*
+- **PA-16** Goodreads sync · **PA-17** devops PR submission (v2) · **PA-24** email sorter on the PC *(in progress, ahead of the rest)*
 
 ## The critical path
 
