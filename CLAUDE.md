@@ -19,10 +19,6 @@ uv run --project agent apply-proposals --vault-root <vault>  # one applier sweep
 bash tools/linear whoami                                    # smoke test
 bash tools/linear status                                    # board overview
 bash tools/linear setup-labels                              # idempotent label population
-
-# Go services (when implemented)
-cd executor && go test ./... -count=1
-cd executor && go vet ./...
 ```
 
 `make help` lists conveniences. Tests must pass before any commit.
