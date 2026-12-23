@@ -238,6 +238,7 @@ If the user formats in-inbox (e.g., explicit headers, todo bullets), the intake_
 - Proposals are validated against typed schemas before applying. Unknown action types are rejected.
 - Every applied proposal appends an audit entry with before/after content hashes (or, for non-vault actions, payloads) to `var/executor/audit.log`.
 - v2 `devops` service is constrained by `GITHUB_ALLOWED_REPOS`; PRs are submitted, not direct pushes.
+- Private text goes only to a model stored on this PC. A local address doesn't prove that: Ollama also serves cloud models through it. So code that sends mail checks that Ollama lists the model with its weights and no remote host (`mail/local_model.py`). Setting `OLLAMA_NO_CLOUD=1` on the PC is a second lock.
 - Compromise scenarios enumerated in [SECURITY.md](SECURITY.md) (TBD).
 
 ## Reusability

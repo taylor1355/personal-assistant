@@ -149,6 +149,11 @@ def test_unsubscribe_is_by_hand_when_any_condition_fails(headers: tuple[str, ...
     assert msg.unsubscribe_url is None
 
 
+def test_one_click_accepts_a_signature_that_names_a_subdomain():
+    auth = AUTH.replace("header.i=@shop.example", "header.i=@news.shop.example")
+    assert parse(auth, SIGNED, FROM, ONE_CLICK).unsubscribe is UnsubscribeKind.one_click
+
+
 @pytest.mark.parametrize("forged_start", ["FAKE0000", "AbCd1234"])
 def test_forged_second_signature_cannot_vouch_for_an_added_link(forged_start: str):
     """A real message, replayed with a link and a signature that never verified."""
