@@ -1,9 +1,9 @@
 """Ask a model on this PC to sort one email, and make sure it is on this PC.
 
 A local address isn't enough. Ollama also offers cloud models through the same
-local server, which passes the prompt on to ollama.com. So three things have to
-hold before any mail is sent: the address is this machine's own, no proxy sits
-in between, and Ollama itself reports no remote host for the model.
+local server, which passes the prompt on to ollama.com. So before any mail is
+sent, the address must be this machine's own, no proxy may sit in between, and
+Ollama must list the model as stored here, with its weights and no remote host.
 
 The model gets no tools and must answer in a fixed format. An email that tries
 to give it orders can at worst get itself a wrong category.
@@ -30,6 +30,8 @@ DEFAULT_URL = "http://127.0.0.1:11434"
 _CONTEXT_TOKENS = 8192
 _MAX_ANSWER_TOKENS = 200
 _MAX_RESPONSE_BYTES = 1_000_000
+# A cloud model's entry on disk is a few hundred bytes. Real weights are far more.
+_MIN_WEIGHT_BYTES = 10_000_000
 
 _CATEGORIES = {
     Category.personal: "written by a person to this reader, or about their own affairs",
@@ -97,7 +99,8 @@ class LocalModel:
         if not self._checked:
             self.check_local()
         email = {"from": message.sender, "subject": message.subject, "text": message.text}
-        response = self._post(
+        response = self._request(
+            "POST",
             "/api/chat",
             {
                 "model": self.model,
@@ -120,27 +123,48 @@ class LocalModel:
         return _verdict(response)
 
     def check_local(self) -> None:
-        """Ask Ollama where the model runs. Sends the model's name and nothing else."""
-        if self.model.partition(":")[2].endswith("cloud"):
+        """Make sure Ollama stores this model here. Sends nothing, not even its name.
+
+        Asking Ollama to describe the model isn't enough: for a cloud name, it
+        passes that question on too, and the answer need not say so.
+        """
+        # Ollama reads ":cloud" and "-cloud" endings in any case, and trims spaces.
+        if "cloud" in self.model.lower():
             raise NotLocalError(f"{self.model} is a cloud model")
-        self._refuse_remote(self._post("/api/show", {"model": self.model}))
-        self._checked = True
+        listed = self._request("GET", "/api/tags").get("models")
+        names = {self.model, f"{self.model}:latest"}
+        for entry in listed if isinstance(listed, list) else []:
+            if isinstance(entry, dict) and entry.get("name") in names:
+                self._refuse_remote(entry)
+                size = entry.get("size")
+                if not isinstance(size, int) or size < _MIN_WEIGHT_BYTES:
+                    raise NotLocalError(f"Ollama has no weights for {self.model} on this PC")
+                self._checked = True
+                return
+        raise LocalModelError(f"Ollama has no model called {self.model} on this PC")
 
     def unload(self) -> None:
         """Free the graphics memory now instead of after Ollama's usual wait."""
-        self._post("/api/generate", {"model": self.model, "keep_alive": 0, "stream": False})
+        self._request(
+            "POST", "/api/generate", {"model": self.model, "keep_alive": 0, "stream": False}
+        )
 
     def _refuse_remote(self, response: dict[str, Any]) -> None:
         if response.get("remote_host") or response.get("remote_model"):
             self._checked = False
             raise NotLocalError(f"Ollama runs {self.model} on another machine")
 
-    def _post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+    def _request(
+        self, method: str, path: str, body: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         # http.client on purpose: it ignores proxy settings and follows no redirects.
         connection = http.client.HTTPConnection(self._host, self._port, timeout=self._timeout)
         try:
             connection.request(
-                "POST", path, json.dumps(body).encode(), {"Content-Type": "application/json"}
+                method,
+                path,
+                None if body is None else json.dumps(body).encode(),
+                {"Content-Type": "application/json"},
             )
             response = connection.getresponse()
             data = response.read(_MAX_RESPONSE_BYTES + 1)

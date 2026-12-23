@@ -33,7 +33,7 @@ class FakeOllama:
 
     def __init__(self) -> None:
         self.requests: list[tuple[str, dict[str, Any]]] = []
-        self.show: dict[str, Any] = {"details": {}}
+        self.entry: dict[str, Any] = {"name": "m", "size": 17_000_000_000}
         self.status = 200
         self.headers: dict[str, str] = {}
         self.raw: bytes | None = None
@@ -42,10 +42,16 @@ class FakeOllama:
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                fake.requests.append((self.path, {}))
+                self.reply({"models": [{"name": "other:7b", "size": 5}, fake.entry]})
+
             def do_POST(self) -> None:  # noqa: N802
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 fake.requests.append((self.path, body))
-                reply = fake.show if self.path == "/api/show" else fake.chat
+                self.reply(fake.chat)
+
+            def reply(self, reply: dict[str, Any]) -> None:
                 data = fake.raw if fake.raw is not None else json.dumps(reply).encode()
                 self.send_response(fake.status)
                 for name, value in fake.headers.items():
@@ -118,33 +124,50 @@ def test_localhost_and_ipv6_loopback_are_accepted():
     LocalModel("m", "http://[::1]:11434")
 
 
-@pytest.mark.parametrize("model", ["big:cloud", "big:120b-cloud"])
+@pytest.mark.parametrize(
+    "model", ["big:cloud", "big:120b-cloud", "big:Cloud", "big:120b:CLOUD ", "big:cloud:local"]
+)
 def test_cloud_model_name_is_refused_before_any_request(ollama: FakeOllama, model: str):
     with pytest.raises(NotLocalError):
         LocalModel(model, ollama.url).read(mail())
     assert ollama.requests == []
 
 
-@pytest.mark.parametrize("field", ["remote_host", "remote_model"])
-def test_remote_model_never_gets_mail(ollama: FakeOllama, field: str):
-    ollama.show = {field: "https://ollama.com:443"}
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"size": 17_000_000_000, "remote_host": "https://ollama.com:443"},
+        {"size": 17_000_000_000, "remote_model": "big"},
+        # No mention of a remote host, but no weights here either.
+        {"size": 384},
+        {"size": None},
+        {},
+    ],
+)
+def test_model_that_is_not_stored_here_never_gets_mail(ollama: FakeOllama, entry: dict[str, Any]):
+    ollama.entry = {"name": "renamed:latest", **entry}
     model = LocalModel("renamed", ollama.url)
     for _ in range(2):  # the second try must check again, not remember a pass
         with pytest.raises(NotLocalError):
             model.read(mail())
-    assert ollama.paths == ["/api/show", "/api/show"]
-    assert "secret" not in json.dumps(ollama.requests)
+    assert ollama.paths == ["/api/tags", "/api/tags"]
+
+
+def test_model_that_is_not_installed_is_a_clear_error(ollama: FakeOllama):
+    with pytest.raises(LocalModelError, match="no model called missing"):
+        LocalModel("missing", ollama.url).read(mail())
+    assert ollama.paths == ["/api/tags"]
 
 
 def test_model_that_turns_remote_later_is_caught_and_rechecked(ollama: FakeOllama):
     model = LocalModel("m", ollama.url)
     model.read(mail())
     ollama.chat["remote_host"] = "https://ollama.com:443"
-    ollama.show = {"remote_host": "https://ollama.com:443"}
+    ollama.entry["remote_host"] = "https://ollama.com:443"
     for _ in range(2):
         with pytest.raises(NotLocalError):
             model.read(mail())
-    assert ollama.paths == ["/api/show", "/api/chat", "/api/chat", "/api/show"]
+    assert ollama.paths == ["/api/tags", "/api/chat", "/api/chat", "/api/tags"]
 
 
 def test_proxy_settings_are_ignored(ollama: FakeOllama, monkeypatch: pytest.MonkeyPatch):
@@ -160,7 +183,7 @@ def test_redirect_is_not_followed(ollama: FakeOllama):
     ollama.headers = {"Location": f"{ollama.url}/elsewhere"}
     with pytest.raises(LocalModelError, match="307"):
         LocalModel("m", ollama.url).check_local()
-    assert ollama.paths == ["/api/show"]
+    assert ollama.paths == ["/api/tags"]
 
 
 # --- asking and answering ---
