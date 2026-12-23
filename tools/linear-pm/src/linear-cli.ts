@@ -321,14 +321,15 @@ async function projectStates(projectName: string) {
   type ProjectIssuesVars = { projectId: string; after?: string };
   let after: string | undefined = undefined;
   for (;;) {
-    const res = await client.client.rawRequest<ProjectIssuesData, ProjectIssuesVars>(
-      query,
-      { projectId: project.id, after }
-    );
+    // The annotations here and on `conn` keep TypeScript from inferring `after`
+    // from itself: each page's cursor feeds the next request.
+    const vars: ProjectIssuesVars = { projectId: project.id };
+    if (after !== undefined) vars.after = after;
+    const res = await client.client.rawRequest<ProjectIssuesData, ProjectIssuesVars>(query, vars);
     if (res.errors?.length) {
       throw new Error(`projectStates query failed: ${JSON.stringify(res.errors)}`);
     }
-    const conn = res.data?.project?.issues;
+    const conn: ProjectIssuesData["project"]["issues"] | undefined = res.data?.project?.issues;
     if (!conn) break;
     for (const n of conn.nodes) {
       const line: ProjectStateLine = {
