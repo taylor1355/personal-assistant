@@ -9,13 +9,13 @@ together they are the full picture. The pivot also re-triaged the Linear backlog
 
 A self-hosted assistant on the user's Windows desktop:
 
-- **Harness:** [Hermes Agent](https://github.com/nousresearch/hermes-agent) (local), cloned at `C:\Users\taylor\Dev\hermes-agent`. The gateway auto-starts at login (real Startup item → `C:\Users\taylor\Dev\hermes-home\gateway-service\Hermes_Gateway.cmd`).
+- **Harness:** [Hermes Agent](https://github.com/nousresearch/hermes-agent) (local), cloned at `%USERPROFILE%\Dev\hermes-agent`. The gateway auto-starts at login (real Startup item → `%USERPROFILE%\Dev\hermes-home\gateway-service\Hermes_Gateway.cmd`).
 - **Model:** `qwen3.6:27b` on Ollama (fully local). `gpt-oss:20b` was the spike model (too weak at multi-tool skills); full benchmark = **PA-23**.
-- **Interface:** Telegram bot `@PersonalAssistant1355_bot`, two-way chat, locked to Taylor's chat id `8625635323`.
+- **Interface:** Telegram bot, two-way chat, locked to the user's chat id (both live in the Hermes config on the PC).
 - **Value layer:** the `pa-tools` MCP server (`pa_mcp/pa_tools_server.py`) — 14 tools: `vault_read/list`, `linear_board/todo/next/issue/search` + `linear_create/comment/set_state/set_priority/link`, `today`, `assistant_write` (scoped to `00 - Assistant/`). Reuses the existing `read_vault_file` + `LinearClient` (no NeMo dep).
 - **Lockdown:** `platform_toolsets` gives the agent only `mcp-pa-tools, skills, memory(, messaging)` — **no `terminal`/`file`**, so it cannot mutate user state outside the typed tools. The proposal-queue invariant, enforced by construction.
 - **Skills:** `daily-briefing` (7am `hermes cron`, delivered to Telegram + archived to `00 - Assistant/Briefings/`) and `plan-work` (drafts a sequenced plan to `00 - Assistant/Plans/`; creates Linear issues only on explicit confirm). Both in `pa_mcp/skills/`, loaded via `skills.external_dirs`.
-- **HERMES_HOME:** `C:\Users\taylor\Dev\hermes-home` (migrated out of Claude's package cache). **`PA_REPO_ROOT` (runtime)** = `C:\Users\taylor\Dev\personal-assistant` (main checkout — warm `tools/linear-pm/node_modules` + `.env`).
+- **HERMES_HOME:** `%USERPROFILE%\Dev\hermes-home` (migrated out of Claude's package cache). **`PA_REPO_ROOT` (runtime)** = `%USERPROFILE%\Dev\personal-assistant` (main checkout — warm `tools/linear-pm/node_modules` + `.env`).
 
 Branch `claude/modest-goldberg-361b61` — 5 commits (MCP server, briefing+tools, plan-work, Linear node-direct fix, briefing→chat). **No PR opened yet.**
 
@@ -59,7 +59,7 @@ The lockdown means the orchestrator literally cannot write user state. v1 adds t
 1. Read memory: `project-pivot-hermes-mvp`, `reference-hermes-local-setup` (all the operational gotchas: HERMES_HOME, node-direct Linear, gateway restart steps).
 2. The gateway should be running (or auto-started at login) — text the bot to check. To restart manually: stop the python gateway process(es), then
    ```bash
-   export HERMES_HOME="C:/Users/taylor/Dev/hermes-home"
-   cd "C:/Users/taylor/Dev/hermes-agent" && .venv/Scripts/hermes.exe gateway   # run in background
+   export HERMES_HOME="$USERPROFILE/Dev/hermes-home"
+   cd "$USERPROFILE/Dev/hermes-agent" && .venv/Scripts/hermes.exe gateway   # run in background
    ```
 3. Begin with build step 1 (the `propose` tool) — everything downstream depends on the proposal queue.
