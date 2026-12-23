@@ -104,6 +104,15 @@ def _process_one(
     except (ProposalParseError, ValidationError) as e:
         return _fail(path, "?", f"re-validation failed: {e}", now)
     action = proposal.frontmatter.action.value
+    # The line scan above only selects candidates. The parsed field decides, so
+    # text elsewhere in the frontmatter cannot stand in for the user's approval.
+    if proposal.frontmatter.status is not Status.approved:
+        return _fail(
+            path,
+            action,
+            f"status is '{proposal.frontmatter.status.value}', not approved; refusing to apply",
+            now,
+        )
     try:
         detail = _apply(proposal, vault_root, proposals_dir)
     except (ApplyError, VaultPathError, OSError) as e:

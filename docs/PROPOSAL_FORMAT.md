@@ -35,7 +35,7 @@ mode: replace                               # action-specific; omit if not appli
 ---
 ```
 
-All fields are required except `destination` and `mode` (action-specific). The applier rejects proposals with extra unknown keys to prevent silent schema drift.
+All fields are required except `destination` and `mode` (action-specific). Each value is a single line: line breaks and control characters are refused, because they could make one field read as another. The applier rejects proposals with extra unknown keys to prevent silent schema drift.
 
 ## Registered action types
 
@@ -92,6 +92,8 @@ triggered it (journal line, calendar conflict, email content). Use
 Optional. Anything else the user should know before approving (ambiguity
 the agent had, alternatives considered, follow-ups this might need).
 ```
+
+Each section appears once; a repeated `##` section is refused. File content with its own `##` headings must sit inside a code fence longer than any fence it contains. `enqueue` reads the rendered file back before writing it and refuses one that would not parse to the same proposal. The applier acts only when the parsed `status` field is `approved`.
 
 ## Discipline for emitting proposals
 

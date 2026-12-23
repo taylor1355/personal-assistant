@@ -7,6 +7,7 @@ back, used by the applier) are inverses; any schema change must keep them so.
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import UTC, datetime
 from enum import Enum
 from typing import Annotated
@@ -55,6 +56,10 @@ class Mode(str, Enum):  # noqa: UP042
 
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
+# Unicode categories for control characters, line separators and paragraph
+# separators.
+_LINE_UNSAFE = frozenset({"Cc", "Zl", "Zp"})
+
 Slug = Annotated[
     str,
     StringConstraints(min_length=1, max_length=40, pattern=_SLUG_RE.pattern),
@@ -83,6 +88,16 @@ class ProposalFrontmatter(BaseModel):
             raise ValueError("proposed_at must be UTC (tzinfo=timezone.utc)")
         return v
 
+    @field_validator("agent", "target", "destination")
+    @classmethod
+    def _must_be_single_line(cls, v: str | None) -> str | None:
+        # These values are written into line-oriented frontmatter. A line break
+        # inside one would let it read as a different field (``status:``), so
+        # refuse every character that ``str.splitlines`` or YAML treats as one.
+        if v is not None and any(unicodedata.category(ch) in _LINE_UNSAFE for ch in v):
+            raise ValueError("must be a single line with no control characters")
+        return v
+
     @model_validator(mode="after")
     def _destination_required_for_move(self) -> ProposalFrontmatter:
         # A vault_move with no destination is incomplete; reject it at
@@ -102,6 +117,13 @@ class ProposalBody(BaseModel):
     reasoning: str = Field(min_length=1)
     change: str = Field(min_length=1)
     notes: str | None = None
+
+    @field_validator("intent", "reasoning", "change")
+    @classmethod
+    def _must_not_be_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("must not be blank")
+        return v
 
 
 class Proposal(BaseModel):
@@ -128,7 +150,7 @@ class Proposal(BaseModel):
         fm = self.frontmatter
         lines: list[str] = ["---"]
         lines.append(f"proposed_at: {fm.proposed_at.strftime('%Y-%m-%dT%H:%M:%SZ')}")
-        lines.append(f"agent: {fm.agent}")
+        lines.append(f"agent: {_yaml_quote(fm.agent)}")
         lines.append(f"action: {fm.action.value}")
         lines.append(f"target: {_yaml_quote(fm.target)}")
         if fm.destination is not None:
@@ -183,7 +205,10 @@ def parse_proposal(text: str, slug: str) -> Proposal:
     for schema violations (unknown frontmatter key, non-UTC timestamp, ...).
     """
     frontmatter_text, body_text = _split_frontmatter(text)
-    raw = yaml.safe_load(frontmatter_text) or {}
+    try:
+        raw = yaml.safe_load(frontmatter_text) or {}
+    except yaml.YAMLError as e:
+        raise ProposalParseError(f"frontmatter is not valid YAML: {e}") from e
     if not isinstance(raw, dict):
         raise ProposalParseError("frontmatter is not a key/value mapping")
     raw = _normalize_proposed_at(raw)
@@ -235,6 +260,9 @@ def _split_body_sections(body: str) -> dict[str, str]:
     section break. Fence tracking records the fence character and run length so
     a shorter inner fence (``` inside a ```` block) does not close the outer
     one; a fence closes only on a same-char run at least as long as the opener.
+
+    A repeated section raises ``ProposalParseError``: with two ``## Change``
+    blocks, the one the user read may not be the one that gets applied.
     """
     sections: dict[str, str] = {}
     current: str | None = None
@@ -256,6 +284,8 @@ def _split_body_sections(body: str) -> dict[str, str]:
             if current is not None:
                 sections[current] = "\n".join(buf).strip()
             current = _SECTION_KEYS[header.group(1)]
+            if current in sections:
+                raise ProposalParseError(f"duplicate body section: ## {header.group(1)}")
             buf = []
             continue
         buf.append(line)

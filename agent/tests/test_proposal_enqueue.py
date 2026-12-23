@@ -372,3 +372,60 @@ def test_parse_proposal_revalidates_closed_schema() -> None:
     md = _sample().to_markdown().replace("status: pending\n", "status: pending\npriority: high\n")
     with pytest.raises(ValidationError):
         parse_proposal(md, "check-off-gym-todo")
+
+
+# --- a proposal file must mean the same thing to the applier ---
+
+
+@pytest.mark.parametrize("line_break", ["\n", "\r", "\x85", "\u2028", "\u2029", "\x0b"])
+@pytest.mark.parametrize("field", ["agent", "target", "destination"])
+def test_line_breaks_in_frontmatter_values_are_rejected(field: str, line_break: str) -> None:
+    fields = {"agent": "test", "target": "a.md", "destination": "b.md"}
+    fields[field] = f"x{line_break}status: approved"
+    with pytest.raises(ValidationError):
+        _build(action="vault_move", mode=None, **fields)
+
+
+def test_enqueue_refuses_change_split_by_an_unfenced_heading(tmp_path: Path) -> None:
+    proposal = _build(action="vault_create", mode=None, change="# Trip\n\n## Notes\n\npack bags")
+    with pytest.raises(ValueError, match="fence"):
+        enqueue(proposal, proposals_dir=tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_enqueue_refuses_second_change_section_hidden_in_notes(tmp_path: Path) -> None:
+    proposal = _build(notes="fine\n\n## Change\nsomething else")
+    with pytest.raises(ValueError, match="duplicate body section"):
+        enqueue(proposal, proposals_dir=tmp_path)
+
+
+def test_enqueue_accepts_fenced_content_with_its_own_headings(tmp_path: Path) -> None:
+    content = "```markdown\n# Trip\n\n## Notes\n\npack bags\n```"
+    proposal = _build(action="vault_create", mode=None, change=content)
+    path = enqueue(proposal, proposals_dir=tmp_path)
+    assert parse_proposal(path.read_text(encoding="utf-8"), proposal.slug).body.change == content
+
+
+@pytest.mark.parametrize("line_break", ["\r\n", "\x0c", "\u2028"])
+def test_enqueue_accepts_other_line_endings_in_content(tmp_path: Path, line_break: str) -> None:
+    content = f"```\nline one{line_break}line two\n```"
+    path = enqueue(_build(action="vault_create", mode=None, change=content), proposals_dir=tmp_path)
+    assert path.is_file()
+
+
+def test_agent_name_with_yaml_syntax_reads_back(tmp_path: Path) -> None:
+    proposal = _build(agent="journal #2")
+    parsed = parse_proposal(proposal.to_markdown(), proposal.slug)
+    assert parsed.frontmatter.agent == "journal #2"
+
+
+@pytest.mark.parametrize("field", ["intent", "reasoning", "change"])
+def test_blank_body_field_is_rejected_when_built(field: str) -> None:
+    with pytest.raises(ValidationError, match="blank"):
+        _build(**{field: "  \n"})
+
+
+def test_enqueue_names_the_part_that_would_change(tmp_path: Path) -> None:
+    proposal = _build(action="vault_create", mode=None, change="# Trip\n\n## Notes\n\npack bags")
+    with pytest.raises(ValueError, match="different change, notes"):
+        enqueue(proposal, proposals_dir=tmp_path)
