@@ -172,7 +172,15 @@ def _domain_confirmed(results: list[_AuthResult], domain: str) -> bool:
             for r in dmarc
         )
     signers = {signer for signer, _ in _verified_signatures(results)}
-    return any(domain == signer or domain.endswith(f".{signer}") for signer in signers)
+    return any(_is_within(domain, signer) for signer in signers)
+
+
+def _is_within(domain: str, parent: str) -> bool:
+    """Whether a domain is ``parent`` or a subdomain of it.
+
+    A signature may name a subdomain of the domain that signed it.
+    """
+    return bool(parent) and (domain == parent or domain.endswith(f".{parent}"))
 
 
 def _verified_signatures(results: list[_AuthResult]) -> set[tuple[str, str]]:
@@ -222,7 +230,8 @@ def _headers_signed(msg: Message, verified: set[tuple[str, str]]) -> bool:
         matches = [
             tags
             for tags in signatures
-            if tags.get("d", "").lower() == domain and tags.get("b", "").startswith(start)
+            if _is_within(domain, tags.get("d", "").lower())
+            and tags.get("b", "").startswith(start)
         ]
         if start and len(matches) == 1:
             covered = set(matches[0].get("h", "").lower().split(":"))
