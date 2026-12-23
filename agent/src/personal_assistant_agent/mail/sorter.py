@@ -16,7 +16,7 @@ from personal_assistant_agent.mail.message import MailMessage
 from personal_assistant_agent.mail.proposals import Decision
 from personal_assistant_agent.mail.rules import RuleBook, Verdict
 
-# One failure may be that message's fault. A second one means the model is down.
+# One failure may be that message's fault. A second in the batch means the model is down.
 _MAX_FAILURES = 2
 
 
@@ -50,6 +50,7 @@ def sort_mail(
     decisions: list[Decision] = []
     waiting: list[str] = []
     problem: str | None = None
+    not_local = False
     failures = 0
     used_model = False
     stopped = False
@@ -66,11 +67,12 @@ def sort_mail(
             except LocalModelError as exc:
                 problem = str(exc)
                 failures += 1
-                stopped = failures >= _MAX_FAILURES or isinstance(exc, NotLocalError)
+                not_local = isinstance(exc, NotLocalError)
+                stopped = not_local or failures >= _MAX_FAILURES
                 waiting.append(message.message_id)
                 continue
         decisions.append(Decision.of(message, verdict))
     if stopped and used_model:
         with suppress(LocalModelError):
             reader.unload()
-    return SortResult(tuple(decisions), tuple(waiting), problem)
+    return SortResult(tuple(decisions), tuple(waiting), problem, not_local)

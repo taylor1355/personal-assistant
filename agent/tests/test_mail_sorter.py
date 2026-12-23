@@ -83,13 +83,14 @@ def test_one_failing_message_does_not_hold_up_the_rest(rules: RuleBook):
 
 
 def test_model_that_is_down_costs_no_decisions(rules: RuleBook):
-    # Two failures in a row, and the unload fails as well.
+    # Two failures, and the unload fails as well.
     reader = FakeReader([LocalModelError("down"), LocalModelError("down"), None])
     batch = [mail("1", KNOWN), mail("2"), mail("3"), mail("4"), mail("5", KNOWN)]
     result = sort_mail(batch, rules, reader, lambda: True)
     assert reader.read_ids == ["2", "3"]
     assert [d.message_id for d in result.decisions] == ["1", "5"]
     assert (result.waiting, result.problem) == (("2", "3", "4"), "down")
+    assert not result.not_local
     assert reader.unloaded == 1
 
 
@@ -98,3 +99,4 @@ def test_model_that_left_this_pc_stops_at_once(rules: RuleBook):
     result = sort_mail([mail("1"), mail("2")], rules, reader, lambda: True)
     assert reader.read_ids == ["1"]
     assert (result.waiting, result.problem) == (("1", "2"), "runs elsewhere")
+    assert result.not_local
