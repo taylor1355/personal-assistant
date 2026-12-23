@@ -1,8 +1,8 @@
 """Email sorting on the PC (PA-24).
 
-Nothing here logs what a message says, and only ``local_model`` opens a
-connection, to this PC alone. Fetching from Gmail and changing the mailbox are
-separate steps that call in here.
+Nothing here logs what a message says. Two modules open connections:
+``local_model`` to this PC alone, and ``gmail`` to Google with a key that can
+only read. Nothing here can change the mailbox. See docs/EMAIL_SORTER.md.
 
 - ``message``: raw mail -> the few fields the sorter needs
 - ``rules``: approved rules that settle easy mail without the model
@@ -10,5 +10,8 @@ separate steps that call in here.
 - ``sorter``: runs a batch, and gives way when the PC is busy
 - ``proposals``: new rules, unsubscribes and spam marks to put to the user
 - ``compare``: how often the sorter agrees with another one, as counts
+- ``gmail``: new mail, read-only
+- ``store``: past decisions and answered proposals, in one file on this PC
+- ``run``: one run from mailbox to record, with counts as output
 - ``check_model``: tries a model on the made-up mail in ``samples.yaml``
 """

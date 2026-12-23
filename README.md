@@ -11,7 +11,7 @@ A personal assistant that runs on the user's own Windows PC, works from an Obsid
 | Write path | `agent/src/personal_assistant_agent/applier.py` | Separate scheduled task that applies proposals the user approved in Obsidian |
 | Gateway watchdog | `tools/hermes_gateway_supervisor.py` | Restarts the gateway if it crashes, once installed |
 
-Being built, not running yet: an email sorter (`agent/src/personal_assistant_agent/mail/`). It reads made-up mail only. `python -m personal_assistant_agent.mail.check_model --model NAME` tries a local model on it.
+Being built, not running yet: an [email sorter](docs/EMAIL_SORTER.md) (`agent/src/personal_assistant_agent/mail/`) that reads Gmail and sorts it with a model on this PC.
 
 The next steps are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
