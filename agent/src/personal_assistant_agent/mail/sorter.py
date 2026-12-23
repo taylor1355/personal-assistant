@@ -33,6 +33,8 @@ class SortResult:
     waiting: tuple[str, ...]
     # Why the model failed, if it did. Never quotes mail.
     problem: str | None = None
+    # The model isn't on this PC, so a person has to look before the next run.
+    not_local: bool = False
 
 
 def sort_mail(
@@ -75,4 +77,4 @@ def sort_mail(
     if stopped and used_model:
         with suppress(LocalModelError):
             reader.unload()
-    return SortResult(tuple(decisions), tuple(waiting), problem, not_local)
+    return SortResult(tuple(decisions), tuple(waiting), problem=problem, not_local=not_local)
