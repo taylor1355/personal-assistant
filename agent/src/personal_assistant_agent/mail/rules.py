@@ -108,6 +108,10 @@ class Rule(BaseModel):
         return self
 
 
+class RuleConflictError(ValueError):
+    """Two approved rules give the same sender or domain different categories."""
+
+
 class RuleBook:
     """The approved rules, looked up by sender first and domain second."""
 
@@ -123,7 +127,7 @@ class RuleBook:
     @staticmethod
     def _add(table: dict[str, Category], key: str, category: Category) -> None:
         if table.setdefault(key, category) is not category:
-            raise ValueError(f"two rules disagree about {key}")
+            raise RuleConflictError(f"two rules disagree about {key}")
 
     def category_for(self, sender: str) -> Category | None:
         return self._senders.get(sender) or self._domains.get(sender.rpartition("@")[2])

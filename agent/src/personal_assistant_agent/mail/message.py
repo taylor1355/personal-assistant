@@ -132,45 +132,62 @@ def _sender(msg: Message) -> str:
     return f"{local}@{domain}"
 
 
-def _auth_results(msg: Message, authserv_id: str) -> list[str]:
-    """The receiver's own check results, one string per method."""
+@dataclass(frozen=True)
+class _AuthResult:
+    """One check the receiver made, such as ``dkim=pass header.i=@a.example``."""
+
+    method: str
+    outcome: str
+    properties: dict[str, str]
+
+
+def _auth_results(msg: Message, authserv_id: str) -> list[_AuthResult]:
+    """The receiver's own check results, or none when its name isn't on them."""
     headers = msg.get_all("Authentication-Results", [])
     if not headers:
         return []
-    value = _unfold(str(headers[0])[:_MAX_AUTH_CHARS]).lower()
+    value = _unfold(str(headers[0])[:_MAX_AUTH_CHARS])
     # Comments go first, innermost out: they can hold anything, semicolons included.
     while (stripped := _COMMENT.sub(" ", value)) != value:
         value = stripped
-    name, *results = value.split(";")
-    if name.split()[:1] != [authserv_id]:
+    name, *parts = value.split(";")
+    if name.lower().split()[:1] != [authserv_id]:
         return []
-    return [" ".join(result.split()) for result in results]
+    results = []
+    for part in parts:
+        words = [word.partition("=") for word in part.split()]
+        if words:
+            method, _, outcome = words[0]
+            properties = {key.lower(): value for key, _, value in words[1:]}
+            results.append(_AuthResult(method.lower(), outcome.lower(), properties))
+    return results
 
 
-def _domain_confirmed(results: list[str], domain: str) -> bool:
+def _domain_confirmed(results: list[_AuthResult], domain: str) -> bool:
     """DMARC passed for this From domain, or it has none and a signature matches it."""
-    dmarc = [result.split() for result in results if result.startswith("dmarc=")]
+    dmarc = [result for result in results if result.method == "dmarc"]
     if dmarc:
-        return any(r[0] == "dmarc=pass" and f"header.from={domain}" in r for r in dmarc)
-    return any(
-        domain == signer or domain.endswith(f".{signer}") for signer in _verified_signers(results)
-    )
+        return any(
+            r.outcome == "pass" and r.properties.get("header.from", "").lower() == domain
+            for r in dmarc
+        )
+    signers = {signer for signer, _ in _verified_signatures(results)}
+    return any(domain == signer or domain.endswith(f".{signer}") for signer in signers)
 
 
-def _verified_signers(results: list[str]) -> set[str]:
-    """Domains whose DKIM signature the receiver verified."""
-    signers = set()
+def _verified_signatures(results: list[_AuthResult]) -> set[tuple[str, str]]:
+    """Domain, and first characters of the signature, for each one that passed."""
+    verified = set()
     for result in results:
-        if result.split()[:1] != ["dkim=pass"]:
-            continue
-        for prop in result.split():
-            key, _, value = prop.partition("=")
-            if key in ("header.i", "header.d"):
-                signers.add(value.rpartition("@")[2])
-    return signers
+        if result.method == "dkim" and result.outcome == "pass":
+            props = result.properties
+            identity = props.get("header.d") or props.get("header.i", "")
+            if signer := identity.rpartition("@")[2].lower():
+                verified.add((signer, props.get("header.b", "")))
+    return verified
 
 
-def _unsubscribe(msg: Message, results: list[str]) -> tuple[UnsubscribeKind, str | None]:
+def _unsubscribe(msg: Message, results: list[_AuthResult]) -> tuple[UnsubscribeKind, str | None]:
     headers = msg.get_all("List-Unsubscribe", [])
     if not headers:
         return UnsubscribeKind.none, None
@@ -178,7 +195,7 @@ def _unsubscribe(msg: Message, results: list[str]) -> tuple[UnsubscribeKind, str
     return (UnsubscribeKind.one_click, url) if url else (UnsubscribeKind.by_hand, None)
 
 
-def _one_click_url(msg: Message, results: list[str]) -> str | None:
+def _one_click_url(msg: Message, results: list[_AuthResult]) -> str | None:
     """The URL to POST to, or None unless every RFC 8058 condition holds."""
     lists = msg.get_all("List-Unsubscribe", [])
     posts = msg.get_all("List-Unsubscribe-Post", [])
@@ -186,23 +203,40 @@ def _one_click_url(msg: Message, results: list[str]) -> str | None:
         return None
     if "".join(_unfold(str(posts[0])).split()).lower() != _ONE_CLICK_VALUE:
         return None
-    if not _headers_signed(msg, _verified_signers(results)):
+    if not _headers_signed(msg, _verified_signatures(results)):
         return None
     links = [link.strip() for link in re.findall(r"<([^<>]*)>", _unfold(str(lists[0])))]
     https = [link for link in links if link.lower().startswith("https:")]
     return https[0] if len(https) == 1 and is_public_https(https[0]) else None
 
 
-def _headers_signed(msg: Message, signers: set[str]) -> bool:
-    """Whether a verified signature covers both unsubscribe headers."""
-    for signature in msg.get_all("DKIM-Signature", []):
-        tags = {}
-        for tag in _unfold(str(signature)).split(";"):
-            key, _, value = tag.partition("=")
-            tags[key.strip().lower()] = "".join(value.split()).lower()
-        if tags.get("d") in signers and set(tags.get("h", "").split(":")) >= _ONE_CLICK_HEADERS:
-            return True
+def _headers_signed(msg: Message, verified: set[tuple[str, str]]) -> bool:
+    """Whether a signature that the receiver verified covers both unsubscribe headers.
+
+    A message can carry a real signature and a made-up one for the same domain.
+    The receiver says which one passed by quoting how it starts. A forger can
+    copy that start too, so two signatures that share it count as none.
+    """
+    signatures = [_dkim_tags(str(value)) for value in msg.get_all("DKIM-Signature", [])]
+    for domain, start in verified:
+        matches = [
+            tags
+            for tags in signatures
+            if tags.get("d", "").lower() == domain and tags.get("b", "").startswith(start)
+        ]
+        if start and len(matches) == 1:
+            covered = set(matches[0].get("h", "").lower().split(":"))
+            if covered >= _ONE_CLICK_HEADERS:
+                return True
     return False
+
+
+def _dkim_tags(signature: str) -> dict[str, str]:
+    tags = {}
+    for tag in _unfold(signature).split(";"):
+        key, _, value = tag.partition("=")
+        tags[key.strip().lower()] = "".join(value.split())
+    return tags
 
 
 def is_public_https(url: str) -> bool:

@@ -14,13 +14,14 @@ from personal_assistant_agent.mail.message import (
 URL = "https://lists.shop.example/u/abc123"
 AUTH = (
     "Authentication-Results: mx.google.com;\r\n"
-    "       dkim=pass header.i=@shop.example header.s=k1;\r\n"
+    "       dkim=pass header.i=@shop.example header.s=k1 header.b=AbCd1234;\r\n"
     "       spf=pass (google.com: domain of x@shop.example; ok) smtp.mailfrom=shop.example;\r\n"
     "       dmarc=pass (p=NONE sp=NONE dis=NONE) header.from=shop.example\r\n"
 )
 SIGNED = (
     "DKIM-Signature: v=1; a=rsa-sha256; d=shop.example; s=k1;\r\n"
-    "       h=from:subject:list-unsubscribe:\r\n        list-unsubscribe-post; b=AAAA\r\n"
+    "       h=from:subject:list-unsubscribe:\r\n        list-unsubscribe-post;\r\n"
+    "       b=AbCd1234\r\n        ZZZZ\r\n"
 )
 ONE_CLICK = (
     f"List-Unsubscribe: <mailto:stop@shop.example>, <{URL}>\r\n"
@@ -128,6 +129,9 @@ def test_one_click_needs_header_signature_and_https():
         (AUTH, SIGNED.replace("d=shop.example", "d=evil.example"), FROM, ONE_CLICK),
         (AUTH, SIGNED.replace("list-unsubscribe-post", "date"), FROM, ONE_CLICK),
         (AUTH.replace("dkim=pass", "dkim=fail"), SIGNED, FROM, ONE_CLICK),
+        # Gmail doesn't say which signature passed, or names another one.
+        (AUTH.replace("header.b=AbCd1234", ""), SIGNED, FROM, ONE_CLICK),
+        (AUTH.replace("AbCd1234", "abcd1234"), SIGNED, FROM, ONE_CLICK),
         # No Post header, a wrong one, or two of either.
         (AUTH, SIGNED, FROM, ONE_CLICK.split("\r\n")[0] + "\r\n"),
         (AUTH, SIGNED, FROM, ONE_CLICK.replace("=One-Click", "=Yes")),
@@ -143,6 +147,22 @@ def test_unsubscribe_is_by_hand_when_any_condition_fails(headers: tuple[str, ...
     msg = parse(*headers)
     assert msg.unsubscribe is UnsubscribeKind.by_hand
     assert msg.unsubscribe_url is None
+
+
+@pytest.mark.parametrize("forged_start", ["FAKE0000", "AbCd1234"])
+def test_forged_second_signature_cannot_vouch_for_an_added_link(forged_start: str):
+    """A real message, replayed with a link and a signature that never verified."""
+    real = "DKIM-Signature: v=1; d=shop.example; h=from:subject; b=AbCd1234YYYY\r\n"
+    forged = SIGNED.replace("AbCd1234", forged_start)
+    link = ONE_CLICK.replace("lists.shop.example", "evil.example")
+    auth = AUTH.replace(
+        "       spf=pass",
+        f"       dkim=fail header.i=@shop.example header.b={forged_start};\r\n       spf=pass",
+    )
+    for signatures in (real + forged, forged + real):
+        msg = parse(auth, signatures, FROM, link)
+        assert msg.authenticated
+        assert msg.unsubscribe is UnsubscribeKind.by_hand
 
 
 def test_unsubscribe_none_without_header():

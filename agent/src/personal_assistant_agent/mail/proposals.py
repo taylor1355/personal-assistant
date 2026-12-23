@@ -9,6 +9,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from personal_assistant_agent.mail.message import MailMessage, UnsubscribeKind
 from personal_assistant_agent.mail.rules import (
     RULE_CATEGORIES,
@@ -28,16 +30,17 @@ MIN_MARKETING = 3
 _UNWANTED = frozenset({Category.marketing, Category.cold_email})
 
 
-@dataclass(frozen=True)
-class Decision:
+class Decision(BaseModel):
     """One sorted message as the sorter remembers it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     message_id: str
     sender: str
     authenticated: bool
     verdict: Verdict
     unsubscribe: UnsubscribeKind = UnsubscribeKind.none
-    unsubscribe_url: str | None = field(default=None, repr=False)
+    unsubscribe_url: str | None = Field(default=None, repr=False)
 
     @classmethod
     def of(cls, message: MailMessage, verdict: Verdict) -> Decision:
