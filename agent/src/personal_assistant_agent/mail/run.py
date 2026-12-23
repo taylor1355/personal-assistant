@@ -24,7 +24,7 @@ from personal_assistant_agent.mail.local_model import LocalModel, LocalModelErro
 from personal_assistant_agent.mail.message import MailMessage, parse_message
 from personal_assistant_agent.mail.rules import Rule, RuleBook, RuleConflictError, Source
 from personal_assistant_agent.mail.sorter import Reader, SortResult, sort_mail
-from personal_assistant_agent.mail.store import DecisionStore
+from personal_assistant_agent.mail.store import KEEP, DecisionStore
 
 SIGN_IN_FILE = "gmail_sign_in.json"
 RULES_FILE = "rules.yaml"
@@ -93,7 +93,8 @@ def run_once(
     """Find new mail, then sort what is waiting. Returns counts, one per line.
 
     Found mail is written down before it is sorted. So a late run, a long
-    backlog or a model that is down delays mail, but never loses it.
+    backlog or a model that is down only delays mail. What can't be sorted for
+    a long time is given up on, and the output says so.
     """
     rules = load_rules(data / RULES_FILE)
     with DecisionStore(data / DECISIONS_FILE) as store:
@@ -106,8 +107,11 @@ def run_once(
         store.add(result.decisions, now)
         store.drop(fetched.gone)
         store.record_failure([*fetched.failed, *(result.waiting if result.problem else ())])
-        store.forget_old(now)
+        given_up = store.forget_old(now)
         problems = [
+            f"gave up on {given_up} messages that couldn't be sorted for {KEEP.days} days"
+            if given_up
+            else None,
             f"more than {MAX_FOUND} new messages, so the oldest were missed"
             if len(ids) >= MAX_FOUND
             else None,

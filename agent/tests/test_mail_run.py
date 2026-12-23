@@ -118,6 +118,13 @@ def test_model_failure_leaves_mail_waiting(tmp_path: Path):
     assert recorded(tmp_path) == ["a1"]
 
 
+def test_giving_up_on_mail_is_reported(tmp_path: Path):
+    gmail = FakeGmail({"bad": GmailError("status 500")})
+    run.run_once(tmp_path, gmail, FakeReader(), NOW)
+    lines = run.run_once(tmp_path, gmail, FakeReader(), NOW + timedelta(days=101))
+    assert "problem: gave up on 1 messages that couldn't be sorted for 100 days" in lines
+
+
 def test_more_mail_than_one_look_can_list_is_reported(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):

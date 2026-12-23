@@ -83,7 +83,7 @@ def test_old_decisions_are_forgotten_and_answers_are_not(store: DecisionStore):
     store.record_answer(ProposalKind.spam, "x@y.example", False, NOW - KEEP * 2)
     store.enqueue(["stale"], NOW - KEEP - timedelta(seconds=1))
     store.enqueue(["fresh"], NOW)
-    store.forget_old(NOW)
+    assert store.forget_old(NOW) == 1
     assert store.waiting() == ["fresh"]
     assert [d.message_id for d in store.decisions()] == ["new"]
     assert store.answered(ProposalKind.spam) == {"x@y.example"}

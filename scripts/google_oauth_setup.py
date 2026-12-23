@@ -1,6 +1,6 @@
 """One-time Google sign-in for READ-ONLY access, one service per token.
 
-Gmail (the email sorter, PA-24). Run it yourself, at the PC. It opens the
+Gmail (the email sorter, docs/EMAIL_SORTER.md). Run it yourself, at the PC. It opens the
 browser, you approve, and it saves the sign-in without showing it:
 
   python google_oauth_setup.py gmail --client-secret <path> --token-out <path>

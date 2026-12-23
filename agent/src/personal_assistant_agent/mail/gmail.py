@@ -115,7 +115,7 @@ class Gmail:
         if status == 401:  # keys last about an hour
             self._key = self._new_key()
             status, data = self._request_get(path)
-        if status == 404:
+        if status == 404 and path.startswith("/messages/"):
             raise GoneError("a message no longer exists")
         if status != 200:
             raise GmailError(f"Gmail answered with status {status}")

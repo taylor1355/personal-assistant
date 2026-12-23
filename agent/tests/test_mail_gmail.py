@@ -186,8 +186,11 @@ def test_unreadable_message_is_an_error(gmail: Gmail, google: FakeGoogle, answer
 
 def test_deleted_message_is_told_apart(gmail: Gmail, google: FakeGoogle):
     google.answers["/messages/a1"] = [(404, {})]
+    google.answers["/messages"] = [(404, {})]
     with pytest.raises(GoneError):
         gmail.raw("a1")
+    with pytest.raises(GmailError, match="404"):
+        gmail.new_ids(AFTER, 1)
 
 
 def test_answer_without_a_key_or_too_long_is_an_error(

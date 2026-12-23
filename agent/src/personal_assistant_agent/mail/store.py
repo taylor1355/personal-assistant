@@ -110,10 +110,12 @@ class DecisionStore:
         rows = self._db.execute("SELECT decision FROM decisions ORDER BY sorted_at, rowid")
         return [Decision.model_validate_json(row[0]) for row in rows]
 
-    def forget_old(self, now: datetime) -> None:
+    def forget_old(self, now: datetime) -> int:
+        """Returns how much mail was given up on, so that the run can say so."""
+        limit = (_utc(now - KEEP),)
         with self._db:
-            self._db.execute("DELETE FROM decisions WHERE sorted_at < ?", (_utc(now - KEEP),))
-            self._db.execute("DELETE FROM waiting WHERE found_at < ?", (_utc(now - KEEP),))
+            self._db.execute("DELETE FROM decisions WHERE sorted_at < ?", limit)
+            return self._db.execute("DELETE FROM waiting WHERE found_at < ?", limit).rowcount
 
     def record_answer(
         self, kind: ProposalKind, sender: str, approved: bool, now: datetime
