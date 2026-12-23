@@ -645,7 +645,8 @@ async function createIssue(args: string[]) {
       console.log(`Warning: created without unknown label(s): ${unknown.join(", ")}`);
     }
     if (data.state && !stateMap[data.state]) {
-      console.log(`Warning: unknown state "${data.state}"; created in Backlog`);
+      const fallback = stateMap["Backlog"] ? "Backlog" : "the team's default state";
+      console.log(`Warning: unknown state "${data.state}"; created in ${fallback}`);
     }
   }
 }
@@ -676,15 +677,24 @@ async function updateIssue() {
       typeof data.priority === "string"
         ? PRIORITY_NAMES[data.priority.toLowerCase()]
         : data.priority;
-    if (p !== undefined) updatePayload.priority = p;
+    if (p === undefined) {
+      console.error(`Unknown priority "${data.priority}". Use: None, Urgent, High, Medium, Low (or 0-4)`);
+      console.error(`Nothing written to ${issue.identifier}.`);
+      process.exit(1);
+    }
+    updatePayload.priority = p;
   }
 
   if (data.state) {
     const team = await getTeam();
     const stateMap = await getStates(team.id);
     const stateId = stateMap[data.state];
-    if (stateId) updatePayload.stateId = stateId;
-    else console.warn(`State "${data.state}" not found, skipping state update`);
+    if (!stateId) {
+      console.error(`Unknown state "${data.state}". Use: ${Object.keys(stateMap).join(", ")}`);
+      console.error(`Nothing written to ${issue.identifier}.`);
+      process.exit(1);
+    }
+    updatePayload.stateId = stateId;
   }
 
   if (data.labels) {
