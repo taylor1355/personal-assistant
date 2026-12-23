@@ -74,7 +74,7 @@ def test_format_events_drops_url_location() -> None:
     event = {
         "summary": "Power Yoga",
         "start": {"dateTime": "2026-06-28T17:45:00-04:00"},
-        "location": "https://us04web.zoom.us/j/548158349",
+        "location": "https://zoom.us/j/0000000000",
     }
     out = format_events([event])
     assert "zoom.us" not in out and "@" not in out
