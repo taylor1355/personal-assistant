@@ -12,39 +12,54 @@ memory_refresh returns a note instead of raising.
 """
 from __future__ import annotations
 
+import importlib
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-# Point the server at temp dirs before import (module reads env at load).
-_TMP = Path(__file__).resolve().parent / "_tmp_server"
-_TMP.mkdir(exist_ok=True)
-os.environ.setdefault("PA_REPO_ROOT", str(Path(__file__).resolve().parent.parent.parent))
-os.environ.setdefault("VAULT_ROOT", str(_TMP))
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "agent" / "src"))
-
-import pa_tools_server  # noqa: E402
-from personal_assistant_agent.tools.linear_cli import LinearError  # noqa: E402
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 class MemoryRefreshSurvivesLinearFailure(unittest.TestCase):
-    def test_refresh_returns_note_when_project_states_raises(self) -> None:
-        # Simulate a Linear failure (rate limit, renamed project, CLI error).
-        with mock.patch.object(
-            pa_tools_server._linear,
-            "project_states",
-            side_effect=LinearError("boom"),
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.vault = Path(tmp.name) / "vault"
+        self.vault.mkdir()
+
+        # The server reads its environment at import. Override rather than
+        # default it: on the live machine VAULT_ROOT is the real vault. The
+        # dummy key also wins over a key in the checkout's own .env.
+        env = {
+            "PA_REPO_ROOT": str(REPO_ROOT),
+            "VAULT_ROOT": str(self.vault),
+            "LINEAR_API_KEY": "test-key",
+        }
+        for patch in (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(sys, "path", [str(REPO_ROOT / "pa_mcp"), *sys.path]),
         ):
-            # Must not raise: the narrowed `except LinearError` in
-            # substrate.refresh must catch the *same* LinearError class.
-            result = pa_tools_server.memory_refresh.fn()
-        self.assertIsInstance(result, str)
+            patch.start()
+            self.addCleanup(patch.stop)
+        sys.modules.pop("pa_tools_server", None)
+        self.addCleanup(sys.modules.pop, "pa_tools_server", None)
+        self.server = importlib.import_module("pa_tools_server")
+
+    def test_refresh_returns_note_when_project_states_raises(self) -> None:
+        # Raise the class the client really raises; a second copy of it is
+        # exactly the regression.
+        error = sys.modules[type(self.server._linear).__module__].LinearError
+        with mock.patch.object(
+            self.server._linear, "project_states", side_effect=error(1, "", "boom", [])
+        ):
+            result = self.server.memory_refresh()
+
         self.assertIn("note:", result)
         self.assertIn("snapshot failed", result)
+        self.assertTrue((self.vault / "00 - Assistant" / "Memory").is_dir())
 
 
 if __name__ == "__main__":
