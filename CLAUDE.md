@@ -1,6 +1,8 @@
 # personal-assistant
 
-A multi-agent personal assistant. Obsidian + SMS as primary interfaces, Linear as issue-tracking backbone, every user-state mutation is a reviewable proposal. Python (NeMo Agent Toolkit) + Go (host-side services) + TypeScript (Linear CLI).
+A personal assistant on the user's own Windows PC. Obsidian + Telegram as interfaces, Linear as issue-tracking backbone, every user-state mutation is a reviewable proposal. The live system is the Hermes harness with a local model, the `pa_mcp/` tools server, and the applier in `agent/`; see [README.md](README.md#what-runs-today). Python + TypeScript (Linear CLI).
+
+The NeMo agent (`wake`, `agents/`), the Go services and the container described in ARCHITECTURE.md are the first design and don't run. Read "agent container" there and below as "the model's toolset", and "executor" as the applier.
 
 ## Commands
 
@@ -10,16 +12,13 @@ uv sync --project agent                                      # install deps (PEP
 uv run --project agent pytest agent/tests -v                # run all tests
 uv run --project agent ruff check agent                     # lint
 uv run --project agent mypy agent/src                       # type-check
-uv run --project agent personal-assistant-agent wake --reason=manual-test
+uv run --project agent python -m unittest discover -s pa_mcp/tests   # MCP server tests
+uv run --project agent apply-proposals --vault-root <vault>  # one applier sweep; writes to that vault
 
 # Linear (TS CLI; see docs/LINEAR_CONVENTIONS.md)
 bash tools/linear whoami                                    # smoke test
 bash tools/linear status                                    # board overview
 bash tools/linear setup-labels                              # idempotent label population
-
-# Go services (when implemented)
-cd executor && go test ./... -count=1
-cd executor && go vet ./...
 ```
 
 `make help` lists conveniences. Tests must pass before any commit.
@@ -27,18 +26,17 @@ cd executor && go vet ./...
 ## Project Structure
 
 ```
-agent/                  Python — root + subagents + tools (NeMo Agent Toolkit)
+pa_mcp/                 Python — the live MCP tools server + Hermes skills
+agent/                  Python — shared package used by pa_mcp and the applier
   src/personal_assistant_agent/
-    cli.py                  typer entrypoint (wake, propose, version)
+    applier.py              applies approved proposals (scheduled task on the PC)
     models.py               Pydantic models (Proposal, frontmatter, etc.)
-    agents/                 root + subagent prompts and dispatch
+    google_calendar.py      read-only calendar access
     tools/                  vault_read, proposal_enqueue, linear_cli
+    cli.py, agents/         first design (NeMo); not used by the live system
   tests/                    pytest, mocks subprocess + LLM
-executor/               Go — applies approved proposals, host-side
-sync/                   Go — two-way vault sync, host-side
-dispatcher/             Go — debounced trigger batcher, host-side (TBD)
-sms/                    Go — Twilio webhook, host-side (TBD)
-devops/                 Go — v2 PR submission service, host-side (TBD)
+scripts/                applier task installer, Google OAuth setup
+executor/, sync/        Go stubs from the first design; not used
 tools/
   linear                bash wrapper around the TS CLI
   linear-pm/            TS CLI using @linear/sdk
@@ -114,7 +112,7 @@ Runtime capabilities of the assistant itself (not skills) live in `agent/` and `
 - **Run tests before proposing commits.** Full suite must pass; flaky tests get fixed or filed as Linear issues, not skipped.
 - **Focused commits** — separate fixes, refactors, docs. Reference Linear issues in commit subjects when working from one (`feat(agent): debounced inbox dispatcher (PA-12)`).
 - **Pre-existing failures**: don't paper over. File a Linear issue with the `bug` label and proceed; don't let it block unrelated work.
-- **Linear lifecycle** — issues auto-transition `Todo → In Progress → Done` via the `/work` orchestrator + Linear's GitHub integration (`Fixes PA-<id>` in the PR body drives done-on-merge); a daily job reverts stale `In Progress`. Don't hand-transition issues you're working on. Setup: [docs/DEV_WORKFLOW.md](docs/DEV_WORKFLOW.md).
+- **Linear lifecycle** — issues auto-transition `Todo → In Progress → Done` via the `/work` orchestrator + Linear's GitHub integration (`Fixes PA-<id>` in the PR body drives done-on-merge). Don't hand-transition issues you're working on. Setup: [docs/DEV_WORKFLOW.md](docs/DEV_WORKFLOW.md).
 - **Branch naming**: `<type>/PA-<id>-<slug>` where type ∈ {feature, fix, refactor, docs, chore}.
 
 ## Commit Messages

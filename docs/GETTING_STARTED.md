@@ -1,5 +1,7 @@
 # Getting Started
 
+> **The toolchain, `.env` and Linear steps are current. The first run is not:** it uses the first design's `wake` command, which needs an Anthropic key and sends journal text to Anthropic's API. To run the assistant itself, follow [pa_mcp/README.md](../pa_mcp/README.md).
+
 Setup guide for cloning the repo on a fresh machine, or moving an existing setup. Audience: developer. Non-technical onboarding is a separate flow that ships with v1+ and isn't covered here.
 
 The repo runs on Windows / macOS / Linux. Commands are shown for Windows-with-Git-Bash first (the author's environment) with notes for the others.

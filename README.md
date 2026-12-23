@@ -1,10 +1,25 @@
 # personal-assistant
 
-A multi-agent personal assistant that uses Obsidian + SMS as its primary interfaces, Linear as its issue-tracking backbone, and treats every user-state mutation as a reviewable proposal.
+A personal assistant that runs on the user's own Windows PC, works from an Obsidian vault, Linear and Google Calendar, and turns every change to user content into a proposal the user approves.
 
-**Status: pre-alpha, design phase + v0 landed.** v0 ships the proposal loop end-to-end on todo-completion detection. v1 is the "useful daily" version (in active design + early implementation). Repo layout, config, and runtime behavior are still mutable.
+## What runs today
 
-## What it is
+| Piece | Where | What it does |
+|---|---|---|
+| Harness | [Hermes Agent](https://github.com/nousresearch/hermes-agent), an unmodified clone outside this repo | Runs a local model on Ollama, the Telegram chat and the scheduled briefing |
+| Tools | [`pa_mcp/`](pa_mcp/README.md) | MCP server with vault, Linear, calendar and pull request tools. The model gets these and no shell or file access |
+| Write path | `agent/src/personal_assistant_agent/applier.py` | Separate scheduled task that applies proposals the user approved in Obsidian |
+| Gateway watchdog | `tools/hermes_gateway_supervisor.py` | Restarts the gateway if it crashes, once installed |
+
+The next steps are in [docs/ROADMAP.md](docs/ROADMAP.md).
+
+**What leaves the PC:** the model is local, but chats and briefings go through Telegram, and tasks live in Linear. Neither is end-to-end encrypted.
+
+**Left over from the first design:** the NeMo-based `wake` command in `agent/`, the Go services in `executor/` and `sync/`, `compose.yml` and `config/providers.yaml`. The live system uses none of them. `wake --reason=journal` sends journal text to Anthropic's API.
+
+## The original design
+
+This is the plan the project started from. Its principles still guide the work, but the components it names are mostly not built, and Hermes replaced the NeMo runtime.
 
 - **Agentic, not scripted.** A root agent dispatches per-trigger to specialist subagents (intake, journal, calendar, email, vault organization, research, reading, PM, Linear, devops). No fixed pipeline — the wake's trigger and current value-priority pick the path.
 - **Unified capture+command.** One inbox note + one SMS thread. You dump raw text, give instructions, ask questions; an `intake_agent` classifies and routes. No formatting required, no command syntax.
@@ -17,18 +32,9 @@ A multi-agent personal assistant that uses Obsidian + SMS as its primary interfa
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design.
 
-## Capability tiers
-
-| Tier | Capability | Status |
-|---|---|---|
-| **v0** | Proposal loop end-to-end on todo-completion detection | shipped |
-| **v1** | Useful daily — intake / dispatcher / value-priority / Linear / vault-organization / digest | in design + early implementation |
-| **v2** | Agent-authored PRs to allowed repos | spec'd, deferred |
-| **v3+** | Open — emerges from running v1+v2 | TBD |
-
 ## Getting started
 
-See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) for the full setup walk-through (toolchain installs, secrets, first run, troubleshooting). The short version: install `uv`, `node`, `gh`; clone; copy `.env.example → .env` and fill in `ANTHROPIC_API_KEY` + `LINEAR_API_KEY`; `uv sync --project agent`; `bash tools/linear whoami` to smoke test.
+See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) for the full setup walk-through (toolchain installs, secrets, first run, troubleshooting). The short version: install `uv`, `node`, `gh`; clone; copy `.env.example → .env` and fill in `LINEAR_API_KEY`; `uv sync --project agent`; `bash tools/linear whoami` to smoke test. To run the assistant itself, follow [pa_mcp/README.md](pa_mcp/README.md).
 
 ## Spec docs
 
@@ -44,22 +50,6 @@ See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) for the full setup walk-t
 ## Design philosophy
 
 Opinionated defaults, clean configuration. Built primarily for the author, but structured so that forking and pointing it at a different vault / phone / Google account / Linear team is a config change, not a code change. Longer-term goal: a less technical user (say, a parent) could have this stood up and use it through Obsidian + SMS without touching the internals.
-
-## Running it (current state)
-
-After completing setup per [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md), v0 (journal-completion detection) runs end-to-end:
-
-```bash
-ANTHROPIC_API_KEY=sk-ant-... \
-  VAULT_ROOT="/path/to/your/Obsidian/vault" \
-  PROPOSALS_PATH="./var/proposals" \
-  USER_TIMEZONE="America/New_York" \
-  uv run --project agent personal-assistant-agent wake --reason=journal
-```
-
-Reads today's journal section + the short-term todos, asks Claude which todos look done, writes one proposal per detected completion. The executor (still a stub — PA-3 in the backlog) is what would apply approved proposals back to the vault.
-
-The inbox flow (`wake --reason=inbox`) is wired but needs PA-1 to land before the CLI passes a `LinearClient` through to it.
 
 ## License
 
