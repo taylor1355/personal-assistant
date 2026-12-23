@@ -66,6 +66,8 @@ cd sync && go vet ./...
 
 The `code-quality` agent does all four in `fix-loop` mode and surfaces what to fix. Don't commit with new lint errors — the `pr` skill will block at Phase 1 anyway.
 
+CI (`.github/workflows/ci.yml`) runs the Python tests, ruff and mypy on Linux and Windows and type-checks the Linear CLI. `ci-gate` is the single check that summarizes them.
+
 ## Coverage
 
 ```bash
