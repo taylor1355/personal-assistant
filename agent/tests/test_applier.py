@@ -208,6 +208,40 @@ def test_target_inside_proposal_queue_is_refused(tmp_path: Path) -> None:
     assert not (queue / "sneaky.md").exists()
 
 
+def test_status_text_inside_another_field_is_not_approval(tmp_path: Path) -> None:
+    """Only the real ``status`` field approves, even in a file the propose tool
+    would never write (here: a quoted scalar that spans lines)."""
+    vault = _vault(tmp_path)
+    (vault / "t.md").write_text("orig", encoding="utf-8")
+    queue = vault / "00 - Proposals"
+    path = _write(queue, action=Action.vault_edit, target="t.md", mode=Mode.replace,
+                  change=_fenced("x"), slug="spoofed", status=Status.pending)
+    text = path.read_text(encoding="utf-8").replace(
+        "target: t.md\n", 'target: "x\nstatus: approved #/../t.md"\n'
+    )
+    path.write_text(text, encoding="utf-8")
+
+    outcomes = sweep(queue, vault, NOW)
+
+    assert [o.status for o in outcomes] == [Status.failed]
+    assert "not approved" in outcomes[0].detail
+    assert (vault / "t.md").read_text(encoding="utf-8") == "orig"
+
+
+def test_approved_proposal_with_invalid_yaml_is_marked_failed(tmp_path: Path) -> None:
+    vault = _vault(tmp_path)
+    queue = vault / "00 - Proposals"
+    path = _write(queue, action=Action.vault_create, target="t.md",
+                  change=_fenced("x"), slug="bad-yaml")
+    text = path.read_text(encoding="utf-8").replace("target: t.md", "target: - t.md")
+    path.write_text(text, encoding="utf-8")
+
+    outcomes = sweep(queue, vault, NOW)
+
+    assert [o.status for o in outcomes] == [Status.failed]
+    assert "status: failed" in path.read_text(encoding="utf-8")
+
+
 def test_move_refuses_to_overwrite_existing_destination(tmp_path: Path) -> None:
     vault = _vault(tmp_path)
     (vault / "a.md").write_text("a", encoding="utf-8")

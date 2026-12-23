@@ -16,6 +16,8 @@ from personal_assistant_agent.models import (
     Proposal,
     ProposalBody,
     ProposalFrontmatter,
+    ProposalParseError,
+    parse_proposal,
 )
 
 DEFAULT_PROPOSALS_DIR = Path("/data/proposals")
@@ -73,6 +75,9 @@ def enqueue(proposal: Proposal, proposals_dir: Path | None = None) -> Path:
     The write is atomic on the same filesystem: the content is first written
     to a temp file, fsync'd, then renamed to the target. The executor's
     file-watcher must not observe a partial proposal.
+
+    Raises ``ValueError`` when the rendered file would not read back as the same
+    proposal, before anything is written.
     """
     target_dir = proposals_dir or _default_dir()
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -81,6 +86,7 @@ def enqueue(proposal: Proposal, proposals_dir: Path | None = None) -> Path:
         raise ProposalCollisionError(str(target_path))
 
     content = proposal.to_markdown()
+    _check_reads_back(proposal, content)
 
     fd, tmp_path_str = tempfile.mkstemp(
         prefix=".proposal-", suffix=".md.tmp", dir=str(target_dir)
@@ -97,6 +103,35 @@ def enqueue(proposal: Proposal, proposals_dir: Path | None = None) -> Path:
         raise
 
     return target_path
+
+
+def _check_reads_back(proposal: Proposal, content: str) -> None:
+    """Refuse a proposal whose file the applier would interpret differently.
+
+    An unfenced ``## Notes`` heading inside ``change``, for example, would split
+    the change in two and silently drop the rest of the user's file on apply.
+    """
+    hint = "wrap file content that has its own '## ' headings in a longer code fence"
+    try:
+        parsed = parse_proposal(content, proposal.slug)
+    except ProposalParseError as e:
+        raise ValueError(f"proposal would not read back: {e}; {hint}") from e
+    if _comparable(parsed) != _comparable(proposal):
+        raise ValueError(f"proposal would read back differently; {hint}")
+
+
+def _comparable(proposal: Proposal) -> tuple[object, ...]:
+    """The fields that must survive the round trip. Rendering drops sub-second
+    precision and surrounding whitespace, neither of which changes meaning."""
+    fm = proposal.frontmatter
+    body = proposal.body
+    return (
+        fm.model_copy(update={"proposed_at": fm.proposed_at.replace(microsecond=0)}),
+        body.intent.strip(),
+        body.reasoning.strip(),
+        body.change.strip(),
+        (body.notes or "").strip(),
+    )
 
 
 def _default_dir() -> Path:

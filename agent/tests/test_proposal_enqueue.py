@@ -372,3 +372,35 @@ def test_parse_proposal_revalidates_closed_schema() -> None:
     md = _sample().to_markdown().replace("status: pending\n", "status: pending\npriority: high\n")
     with pytest.raises(ValidationError):
         parse_proposal(md, "check-off-gym-todo")
+
+
+# --- a proposal file must mean the same thing to the applier ---
+
+
+@pytest.mark.parametrize("line_break", ["\n", "\r", "\x85", "\u2028", "\u2029", "\x0b"])
+@pytest.mark.parametrize("field", ["target", "destination"])
+def test_line_breaks_in_frontmatter_values_are_rejected(field: str, line_break: str) -> None:
+    fields = {"target": "a.md", "destination": "b.md"}
+    fields[field] = f"x{line_break}status: approved"
+    with pytest.raises(ValidationError):
+        _build(action="vault_move", mode=None, **fields)
+
+
+def test_enqueue_refuses_change_split_by_an_unfenced_heading(tmp_path: Path) -> None:
+    proposal = _build(action="vault_create", mode=None, change="# Trip\n\n## Notes\n\npack bags")
+    with pytest.raises(ValueError, match="fence"):
+        enqueue(proposal, proposals_dir=tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_enqueue_refuses_second_change_section_hidden_in_notes(tmp_path: Path) -> None:
+    proposal = _build(notes="fine\n\n## Change\nsomething else")
+    with pytest.raises(ValueError, match="duplicate body section"):
+        enqueue(proposal, proposals_dir=tmp_path)
+
+
+def test_enqueue_accepts_fenced_content_with_its_own_headings(tmp_path: Path) -> None:
+    content = "```markdown\n# Trip\n\n## Notes\n\npack bags\n```"
+    proposal = _build(action="vault_create", mode=None, change=content)
+    path = enqueue(proposal, proposals_dir=tmp_path)
+    assert parse_proposal(path.read_text(encoding="utf-8"), proposal.slug).body.change == content
