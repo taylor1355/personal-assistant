@@ -105,33 +105,45 @@ def enqueue(proposal: Proposal, proposals_dir: Path | None = None) -> Path:
     return target_path
 
 
+_FENCE_HINT = "wrap file content that has its own '## ' headings in a longer code fence"
+
+
 def _check_reads_back(proposal: Proposal, content: str) -> None:
     """Refuse a proposal whose file the applier would interpret differently.
 
     An unfenced ``## Notes`` heading inside ``change``, for example, would split
     the change in two and silently drop the rest of the user's file on apply.
     """
-    hint = "wrap file content that has its own '## ' headings in a longer code fence"
     try:
         parsed = parse_proposal(content, proposal.slug)
     except ProposalParseError as e:
-        raise ValueError(f"proposal would not read back: {e}; {hint}") from e
-    if _comparable(parsed) != _comparable(proposal):
-        raise ValueError(f"proposal would read back differently; {hint}")
+        raise ValueError(f"proposal would not read back: {e}; {_FENCE_HINT}") from e
+    want, got = _comparable(proposal), _comparable(parsed)
+    changed = [name for name in want if want[name] != got[name]]
+    if changed:
+        hint = "" if changed == ["frontmatter"] else f"; {_FENCE_HINT}"
+        raise ValueError(f"proposal would read back with a different {', '.join(changed)}{hint}")
 
 
-def _comparable(proposal: Proposal) -> tuple[object, ...]:
-    """The fields that must survive the round trip. Rendering drops sub-second
-    precision and surrounding whitespace, neither of which changes meaning."""
+def _comparable(proposal: Proposal) -> dict[str, object]:
+    """The parts that must survive the round trip. Rendering and parsing drop
+    sub-second precision, surrounding whitespace and the choice of line ending,
+    none of which changes meaning."""
     fm = proposal.frontmatter
     body = proposal.body
-    return (
-        fm.model_copy(update={"proposed_at": fm.proposed_at.replace(microsecond=0)}),
-        body.intent.strip(),
-        body.reasoning.strip(),
-        body.change.strip(),
-        (body.notes or "").strip(),
-    )
+    return {
+        "frontmatter": fm.model_copy(
+            update={"proposed_at": fm.proposed_at.replace(microsecond=0)}
+        ),
+        "intent": _normalized(body.intent),
+        "reasoning": _normalized(body.reasoning),
+        "change": _normalized(body.change),
+        "notes": _normalized(body.notes or ""),
+    }
+
+
+def _normalized(text: str) -> str:
+    return "\n".join(text.splitlines()).strip()
 
 
 def _default_dir() -> Path:

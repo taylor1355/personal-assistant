@@ -118,6 +118,13 @@ class ProposalBody(BaseModel):
     change: str = Field(min_length=1)
     notes: str | None = None
 
+    @field_validator("intent", "reasoning", "change")
+    @classmethod
+    def _must_not_be_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("must not be blank")
+        return v
+
 
 class Proposal(BaseModel):
     """A complete proposal — frontmatter + body + the slug that names the file."""
@@ -143,7 +150,7 @@ class Proposal(BaseModel):
         fm = self.frontmatter
         lines: list[str] = ["---"]
         lines.append(f"proposed_at: {fm.proposed_at.strftime('%Y-%m-%dT%H:%M:%SZ')}")
-        lines.append(f"agent: {fm.agent}")
+        lines.append(f"agent: {_yaml_quote(fm.agent)}")
         lines.append(f"action: {fm.action.value}")
         lines.append(f"target: {_yaml_quote(fm.target)}")
         if fm.destination is not None:
