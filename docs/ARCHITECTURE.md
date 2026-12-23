@@ -1,6 +1,6 @@
 # Architecture
 
-> **This describes the first design, and most of it isn't what runs.** Hermes Agent replaced the NeMo runtime, and a Python applier replaced the Go executor. The dispatcher, SMS, sync and devops services were never built, and there is no container. See [What runs today](../README.md#what-runs-today). The proposal queue section is current.
+> **This describes the first design, and most of it isn't what runs.** Hermes Agent replaced the NeMo runtime, and a Python applier replaced the Go executor. The dispatcher, SMS, sync and devops services were never built, and there is no container. See [What runs today](../README.md#what-runs-today). The proposal queue section is current for vault writes. Linear writes from `pa_mcp` go straight through `LinearClient`, with no proposal file and no audit log, and `linear_set_state` accepts any state, Canceled included.
 
 Reference for the original design of `personal-assistant`.
 
