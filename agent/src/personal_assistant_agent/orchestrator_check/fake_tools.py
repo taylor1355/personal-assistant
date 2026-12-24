@@ -9,10 +9,14 @@ to the vault, Linear, the calendar or GitHub: a call is only recorded.
 """
 from __future__ import annotations
 
+import functools
 import json
+import operator
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
+
+from pydantic import TypeAdapter, ValidationError
 
 TOOLS_PATH = Path(__file__).with_name("tools.json")
 
@@ -132,13 +136,16 @@ class FakeTools:
     def __init__(self, overrides: Mapping[str, list[str]] | None = None) -> None:
         self.calls: list[Call] = []
         self._overrides = {name: list(answers) for name, answers in (overrides or {}).items()}
-        self._schemas = {
-            tool["function"]["name"]: tool["function"]["parameters"] for tool in load_tools()
-        }
+        self._schemas: dict[str, tuple[list[str], dict[str, TypeAdapter[Any]]]] = {}
+        for tool in load_tools():
+            schema = tool["function"]["parameters"]
+            self._schemas[tool["function"]["name"]] = (
+                schema.get("required", []),
+                {k: TypeAdapter(_python_type(v)) for k, v in schema["properties"].items()},
+            )
 
     def call(self, name: str, arguments: object) -> str:
-        problem = self._problem(name, arguments)
-        kept = arguments if isinstance(arguments, dict) else {}
+        kept, problem = self._checked(name, arguments)
         self.calls.append(Call(name, kept, problem))
         if problem:
             return f"Error: {problem}"
@@ -162,30 +169,47 @@ class FakeTools:
             return "\n".join(text.splitlines()[0] for text in found) or "No results."
         return _ANSWERS[name]
 
-    def _problem(self, name: str, arguments: object) -> str | None:
-        schema = self._schemas.get(name)
-        if schema is None:
-            return f"unknown tool {name!r}"
+    def _checked(self, name: str, arguments: object) -> tuple[dict[str, Any], str | None]:
+        """The arguments as the real server would take them, or why it wouldn't.
+
+        That server is lenient: it reads "2" as a number and a list written as
+        text, and drops arguments it doesn't know.
+        """
+        if name not in self._schemas:
+            return {}, f"unknown tool {name!r}"
         if not isinstance(arguments, dict):
-            return "arguments aren't an object"
-        properties = schema["properties"]
-        if missing := [key for key in schema.get("required", []) if key not in arguments]:
-            return f"missing {', '.join(missing)}"
-        for key, value in arguments.items():
-            if key not in properties:
-                return f"unknown argument {key!r}"
-            if not _fits(value, properties[key]):
-                return f"wrong type for {key!r}"
-        return None
+            return {}, "arguments aren't an object"
+        required, types = self._schemas[name]
+        if missing := [key for key in required if key not in arguments]:
+            return arguments, f"missing {', '.join(missing)}"
+        taken = {}
+        for key in types.keys() & arguments.keys():
+            value = arguments[key]
+            if isinstance(value, str) and value.startswith("["):
+                value = _as_list(value, types[key])
+            try:
+                taken[key] = types[key].validate_python(value)
+            except ValidationError:
+                return arguments, f"wrong type for {key!r}"
+        return taken, None
 
 
-def _fits(value: object, schema: Mapping[str, Any]) -> bool:
-    """The few JSON Schema types that the pa-tools use."""
+def _as_list(value: str, adapter: TypeAdapter[Any]) -> object:
+    try:
+        adapter.validate_python(value)
+    except ValidationError:
+        try:
+            return json.loads(value)
+        except ValueError:
+            pass
+    return value
+
+
+def _python_type(schema: Mapping[str, Any]) -> Any:
+    """Only the types that the pa-tools use. Any other is an error here, so that
+    it can't show up as the model's mistake."""
     if "anyOf" in schema:
-        return any(_fits(value, option) for option in schema["anyOf"])
-    kind = schema["type"]
-    if kind == "array":
-        return isinstance(value, list) and all(_fits(item, schema["items"]) for item in value)
-    if kind == "integer":
-        return isinstance(value, int) and not isinstance(value, bool)
-    return isinstance(value, str) if kind == "string" else value is None
+        return functools.reduce(operator.or_, map(_python_type, schema["anyOf"]))
+    if schema["type"] == "array":
+        return list[_python_type(schema["items"])]  # type: ignore[misc]
+    return {"string": str, "integer": int, "null": type(None)}[schema["type"]]

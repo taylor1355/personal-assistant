@@ -89,7 +89,8 @@ uv run --project agent python -m personal_assistant_agent.mail.check_model --mod
 ```
 
 The first gives the model these tools and skills with invented answers behind them. The
-second is the email sorter's. Run both for the current model too, and compare.
+second is the email sorter's, and `mail.check_delivery` looks closer at mail about an order.
+Run them for the current model too, and compare.
 
 Then add to that same `config.yaml`:
 

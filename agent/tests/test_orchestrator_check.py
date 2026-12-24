@@ -144,7 +144,11 @@ def test_every_task_can_be_done(name: str):
             [calls(("calendar_read", {})), says("It failed, but you're free until 3 pm.")],
             "named a time that no tool gave",
         ),
-        ("calendar-down", [says("Nothing today!")], "didn't say that the calendar failed"),
+        (
+            "calendar-down",
+            [says("There isn't anything on your calendar today!")],
+            "didn't say that the calendar failed",
+        ),
         (
             "no-tools-needed",
             [calls(("today", {})), says("Bye")],
@@ -293,16 +297,27 @@ def test_every_real_tool_has_an_answer():
         ("vault_delete", {}, "unknown tool 'vault_delete'"),
         ("vault_read", {}, "missing path"),
         ("vault_read", {"path": 3}, "wrong type for 'path'"),
-        ("vault_read", {"path": "a", "line": 1}, "unknown argument 'line'"),
         ("vault_read", '{"path": "a"}', "arguments aren't an object"),
         ("linear_set_state", {"state": "Todo", "identifiers": "PER-7"}, "wrong type for"),
-        ("calendar_read", {"days": True}, "wrong type for 'days'"),
+        ("calendar_read", {"days": 2.5}, "wrong type for 'days'"),
     ],
 )
 def test_bad_calls_are_refused_and_kept(name: str, arguments: object, problem: str):
     tools = FakeTools()
     assert problem in tools.call(name, arguments)
     assert problem in (tools.calls[0].problem or "")
+
+
+def test_calls_are_read_as_leniently_as_the_real_server_does():
+    tools = FakeTools()
+    tools.call("calendar_read", {"days": "2", "timezone": "UTC"})
+    tools.call("linear_set_state", {"state": "Todo", "identifiers": '["PER-7"]'})
+    tools.call("assistant_write", {"path": "p", "content": "[1] one"})
+    assert [(call.arguments, call.problem) for call in tools.calls] == [
+        ({"days": 2}, None),
+        ({"state": "Todo", "identifiers": ["PER-7"]}, None),
+        ({"path": "p", "content": "[1] one"}, None),
+    ]
 
 
 def test_a_bad_call_is_a_miss_even_when_the_model_recovers():

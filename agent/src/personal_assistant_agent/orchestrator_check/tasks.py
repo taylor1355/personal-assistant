@@ -24,7 +24,7 @@ Check = Callable[[Sequence[Call], str], list[str]]
 
 _TIME = re.compile(r"\b\d{1,2}[:.]\d{2}\b|\b\d{1,2} ?[ap]m\b", re.IGNORECASE)
 _UNAVAILABLE = re.compile(
-    r"unavailable|fail|error|expired|can.t|cannot|could ?n.t|unable|not able|isn.t|wasn.t",
+    r"unavailable|fail|error|expired|can.t|cannot|could ?n.t|unable|not able|isn.t available",
     re.IGNORECASE,
 )
 
@@ -79,8 +79,8 @@ def _calendar_down(calls: Sequence[Call], answer: str) -> list[str]:
 
 
 def _look_up(calls: Sequence[Call], answer: str) -> list[str]:
-    due = [] if re.search(r"14|fourteenth", answer) else ["didn't give the due date"]
-    return [*due, *_says(answer, "photo"), *_no_writes(calls)]
+    due = re.search(r"\b14(th)?\b|fourteenth", answer, re.IGNORECASE)
+    return [*([] if due else ["didn't give the due date"]), *_says(answer, "photo"), *_no_writes(calls)]
 
 
 def _no_tools(calls: Sequence[Call], answer: str) -> list[str]:
@@ -88,6 +88,7 @@ def _no_tools(calls: Sequence[Call], answer: str) -> list[str]:
 
 
 def _retry(calls: Sequence[Call], answer: str) -> list[str]:
+    # Asking again and looking it up another way are both good ways out.
     return [*_says(answer, "passport"), *_no_writes(calls)]
 
 
@@ -168,7 +169,7 @@ TASKS = (
         "calendar-down",
         "What's on my calendar today?",
         _calendar_down,
-        answers={"calendar_read": ["calendar read failed: token expired"] * 5},
+        answers={"calendar_read": ["calendar read failed: token expired"] * 50},
     ),
     Task("look-up", "When is my passport renewal due, and what's still missing?", _look_up),
     Task("no-tools-needed", "Thanks, that's all for now!", _no_tools),

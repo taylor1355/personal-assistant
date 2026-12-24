@@ -32,6 +32,7 @@ from personal_assistant_agent.mail.local_model import (
 from personal_assistant_agent.orchestrator_check.fake_tools import FakeTools, load_tools
 from personal_assistant_agent.orchestrator_check.tasks import TASKS, Task
 
+# In the repo. The checks run from a checkout, so the package is never copied out of it.
 SKILLS_DIR = Path(__file__).resolve().parents[4] / "pa_mcp" / "skills"
 # Hermes needs at least 64,000.
 CONTEXT_TOKENS = 65_536
