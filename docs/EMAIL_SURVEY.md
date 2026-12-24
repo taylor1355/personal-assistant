@@ -51,7 +51,7 @@ It reads the last 90 days: a list of message ids, up to 400 messages picked at r
 Two rules decide what is printed:
 
 - **Numbers that describe your mail are rounded to 5, and 1 to 4 shows as "under 5".** Properties of the mail are never crossed with each other, because a cell like "personal mail in another language" can come down to one person.
-- **Numbers that grade a sorter are exact,** with how much mail it was graded on. They cover how often two sorters agree, the mail you answered and the mail you judged, and name only the sorter's own categories and kinds.
+- **Numbers that grade a sorter are exact,** with how much mail it was graded on. They cover how often two sorters agree overall, the mail you answered and the mail you judged. They name only the sorter's own categories and kinds.
 
 No kind names a subject that people may want to keep to themselves, such as health, faith or a job search. Such mail counts under what it is, like "appointment".
 
