@@ -28,6 +28,10 @@ class RentCastError(Exception):
     """No listings now. Never quotes the key or a response."""
 
 
+class BudgetError(RentCastError):
+    """No request is left for now."""
+
+
 # host, path, headers -> status, headers in lower case, body
 Transport = Callable[[str, str, dict[str, str]], tuple[int, dict[str, str], bytes]]
 
@@ -52,6 +56,8 @@ class Found:
     unusable: int
     # Every home in the area is here, so one that isn't has left the market.
     complete: bool
+    # Why the list stops early, when it does.
+    problem: str | None = None
 
 
 class RentCast:
@@ -73,19 +79,33 @@ class RentCast:
         return _found(records, complete=False)
 
     def everything(self) -> Found:
-        """Every home for sale in the area, one request for each page."""
+        """Every home for sale in the area, one request for each page.
+
+        When a later page fails, the earlier ones still count: they are paid for.
+        """
         records: list[object] = []
+        ids: set[object] = set()
         total: int | None = None
         while True:
-            page, count = self._page({"offset": str(len(records)), "includeTotalCount": "true"})
+            try:
+                page, count = self._page({"offset": str(len(records)), "includeTotalCount": "true"})
+            except RentCastError as exc:
+                if not records:
+                    raise
+                return _found(records, complete=False, problem=str(exc))
+            known = len(ids)
+            ids.update(record.get("id") for record in page if isinstance(record, dict))
             records += page
             total = count if total is None else total
-            if len(page) < PAGE_SIZE:
+            if len(page) < PAGE_SIZE or (total is not None and len(records) >= total):
                 break
+            if len(ids) == known:
+                # The same page again. Asking on would use up the month's requests.
+                problem = "RentCast repeats the same homes instead of sending the rest"
+                return _found(records, complete=False, problem=problem)
         # RentCast doesn't promise a fixed order between pages, so one home can
         # come twice and another not at all. An empty answer is likelier to be a
         # fault than a county with nothing for sale.
-        ids = {record.get("id") for record in records if isinstance(record, dict)}
         return _found(records, complete=total is not None and len(ids) >= max(total, 1))
 
     def _page(self, extra: dict[str, str]) -> tuple[list[object], int | None]:
@@ -140,7 +160,8 @@ def _count(value: str | None) -> int | None:
     return int(value) if value is not None and value.isascii() and value.isdigit() else None
 
 
-def _found(records: list[object], complete: bool) -> Found:
+def _found(records: list[object], complete: bool, problem: str | None = None) -> Found:
     parsed = [parse_listing(record) for record in records]
     listings = {listing.id: listing for listing in parsed if listing is not None}
-    return Found(list(listings.values()), sum(item is None for item in parsed), complete)
+    unusable = sum(item is None for item in parsed)
+    return Found(list(listings.values()), unusable, complete, problem)

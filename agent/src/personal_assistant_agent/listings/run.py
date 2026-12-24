@@ -27,7 +27,7 @@ from personal_assistant_agent.listings.rentcast import (
 )
 from personal_assistant_agent.listings.report import Candidate, message, report
 from personal_assistant_agent.listings.scoring import Tier, score
-from personal_assistant_agent.listings.store import BudgetError, ListingStore, Look
+from personal_assistant_agent.listings.store import ListingStore, Look
 
 KEY_FILE = "rentcast_key.txt"
 CRITERIA_FILE = "criteria.yaml"
@@ -64,11 +64,13 @@ def run_once(data: Path, now: datetime, transport: Transport = https) -> tuple[l
         problem: str | None = None
         try:
             found = rentcast.everything() if sweep else rentcast.new(_days_back(store, now))
-        except (RentCastError, BudgetError) as exc:
+        except RentCastError as exc:
             problem = str(exc)
         else:
             changes = store.save(found.listings, now, found.complete)
-            store.record_look(Look.everything if sweep else Look.new, now)
+            problem = found.problem
+            if problem is None:
+                store.record_look(Look.everything if sweep else Look.new, now)
             notes = _notes(found, sweep, changes.new, changes.price_changes, criteria)
 
         candidates = _candidates(store, criteria, now.date())
@@ -81,7 +83,7 @@ def run_once(data: Path, now: datetime, transport: Transport = https) -> tuple[l
         ]
         _write(data / REPORT_FILE, report(candidates, now.date()))
         store.record_alerts((c.listing, c.tier) for c in news)
-        used = f"requests: {store.requests_used()} of {criteria.max_requests} in 31 days"
+        used = f"requests: {store.requests_used(now)} of {criteria.max_requests} in 31 days"
         lines = [*message(news, now.date()), *notes, used]
         return [*lines, f"problem: {problem}"] if problem else lines, problem is None
 

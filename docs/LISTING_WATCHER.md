@@ -54,7 +54,7 @@ To undo it all, delete the key on RentCast's dashboard, then the data folder.
 | When | Alert |
 |---|---|
 | At or below your highest price | The next run |
-| Up to `near_share` above it, or the price was cut in the last 14 days | The weekly look |
+| Up to `near_share` above it, or twice that if the price was cut in the last 14 days | The weekly look |
 | Anything else | None, but it's remembered |
 
 A home is alerted again only when its price falls, or when it moves up to the first row.

@@ -230,13 +230,41 @@ def test_reads_every_page_and_pays_for_each(data: Path) -> None:
     )
     found = rentcast.everything()
     assert len(found.listings) == 2 * PAGE_SIZE and found.complete
-    assert [q["offset"] for q in api.queries] == ["0", "500", "1000"]
-    assert len(paid) == 3
+    assert [q["offset"] for q in api.queries] == ["0", "500"]
+    assert len(paid) == 2
 
 
 def test_a_home_repeated_between_pages_means_another_may_be_missing(data: Path) -> None:
     homes = [home(n) for n in range(PAGE_SIZE)] + [home(0)]
     assert not client(data, FakeRentCast(homes)).everything().complete
+
+
+def test_a_page_that_repeats_ends_the_look(data: Path) -> None:
+    api = FakeRentCast([home(n) for n in range(PAGE_SIZE)])
+
+    def stuck(host: str, path: str, headers: dict[str, str]) -> tuple[int, dict[str, str], bytes]:
+        _, _, body = api(host, path.replace(f"offset={PAGE_SIZE}", "offset=0"), headers)
+        return 200, {}, body
+
+    found = client(data, stuck).everything()
+    assert len(api.queries) == 2
+    assert not found.complete
+    assert found.problem is not None and "repeats" in found.problem
+    assert len(found.listings) == PAGE_SIZE
+
+
+def test_homes_from_before_a_failed_page_are_kept_and_the_look_is_repeated(data: Path) -> None:
+    write_settings(data, max_requests=3)
+    api = FakeRentCast([home(n, price=600_000) for n in range(3 * PAGE_SIZE)])
+    api.homes.insert(0, home(9_999))
+    lines, worked = run.run_once(data, NOW, api)
+    assert not worked
+    assert lines[-1].startswith("problem: all 3 requests")
+    assert "9999 Made Up Rd" in lines[1]
+    write_settings(data, max_requests=8)
+    lines, worked = run.run_once(data, NOW + timedelta(days=1), api)
+    assert worked
+    assert f"homes for sale: {3 * PAGE_SIZE + 1}, {3 * PAGE_SIZE + 1} in your counties" in lines
 
 
 @pytest.mark.parametrize("status", [401, 403])

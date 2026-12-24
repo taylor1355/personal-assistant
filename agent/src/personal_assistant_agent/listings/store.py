@@ -15,15 +15,12 @@ from pathlib import Path
 from types import TracebackType
 
 from personal_assistant_agent.listings.listing import Listing
+from personal_assistant_agent.listings.rentcast import BudgetError
 from personal_assistant_agent.listings.scoring import PriceCut, Tier
 
 # RentCast's billing month starts on the day of sign-up. A limit that holds over
 # any 31 days holds over that month too, whenever it starts.
 BILLING_WINDOW = timedelta(days=31)
-
-
-class BudgetError(Exception):
-    """No request is left for now."""
 
 
 class Look(str, Enum):  # noqa: UP042 (same choice as models.Action)
@@ -150,12 +147,14 @@ class ListingStore:
             self._db.execute(
                 "DELETE FROM requests WHERE at <= ?", (_utc(now - BILLING_WINDOW),)
             )
-            if self.requests_used() >= limit:
+            if self.requests_used(now) >= limit:
                 raise BudgetError(f"all {limit} requests for these 31 days are used")
             self._db.execute("INSERT INTO requests VALUES (?)", (_utc(now),))
 
-    def requests_used(self) -> int:
-        return int(self._db.execute("SELECT count(*) FROM requests").fetchone()[0])
+    def requests_used(self, now: datetime) -> int:
+        cutoff = (_utc(now - BILLING_WINDOW),)
+        row = self._db.execute("SELECT count(*) FROM requests WHERE at > ?", cutoff).fetchone()
+        return int(row[0])
 
 
 def _utc(moment: datetime) -> str:

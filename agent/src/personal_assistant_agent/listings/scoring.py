@@ -90,9 +90,9 @@ def _highest_price(before_price: float, criteria: Criteria) -> float:
 def _tier(price: float, highest: float, just_cut: bool, criteria: Criteria) -> Tier | None:
     if price <= highest:
         return Tier.today
-    if just_cut or price <= highest * (1 + criteria.near_share):
-        return Tier.weekly
-    return None
+    # A fresh cut doubles the reach: the seller has started to move.
+    reach = criteria.near_share * (2 if just_cut else 1)
+    return Tier.weekly if price <= highest * (1 + reach) else None
 
 
 def _signs(

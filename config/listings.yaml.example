@@ -42,6 +42,6 @@ furnishing_cost: 25000
 closing_cost_share: 0.03    # of the price
 
 # How it alerts. These may be left out.
-near_share: 0.10            # the weekly list goes this far above your highest price
+near_share: 0.10            # how far above your highest price the weekly list goes; doubled after a price cut
 typical_days_listed: 49     # twice this counts as a long time on the market
 max_requests: 45            # in any 31 days; RentCast's free plan has 50 a month

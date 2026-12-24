@@ -10,8 +10,9 @@ import yaml
 
 from personal_assistant_agent.listings.criteria import Criteria, CriteriaError, load_criteria
 from personal_assistant_agent.listings.listing import Listing, PropertyType, parse_listing
+from personal_assistant_agent.listings.rentcast import BudgetError
 from personal_assistant_agent.listings.scoring import PriceCut, Tier, score
-from personal_assistant_agent.listings.store import BudgetError, ListingStore, Look
+from personal_assistant_agent.listings.store import ListingStore, Look
 
 EXAMPLE = Path(__file__).parents[2] / "config" / "listings.yaml.example"
 NOW = datetime(2027, 1, 10, 12, tzinfo=UTC)
@@ -199,13 +200,26 @@ def test_tiers_follow_the_highest_price() -> None:
     assert tiers == {"at": Tier.today, "near": Tier.weekly, "far": None}
 
 
-def test_a_fresh_cut_puts_a_far_home_on_the_weekly_list_and_an_old_one_does_not() -> None:
-    far = listing(price=590_000)
-    fresh = score(far, criteria(), PriceCut(TODAY - timedelta(days=14), 9_000), TODAY)
-    old = score(far, criteria(), PriceCut(TODAY - timedelta(days=15), 9_000), TODAY)
+def test_a_fresh_cut_doubles_how_far_above_the_highest_price_counts() -> None:
+    highest = score(listing(), criteria(), None, TODAY).highest_price  # type: ignore[union-attr]
+    fresh = PriceCut(TODAY - timedelta(days=14), 9_000)
+    old = PriceCut(TODAY - timedelta(days=15), 9_000)
+
+    def tier(share: float, cut: PriceCut) -> Tier | None:
+        result = score(listing(price=highest * share), criteria(), cut, TODAY)
+        assert result is not None
+        return result.tier
+
+    assert tier(1.19, fresh) is Tier.weekly
+    assert tier(1.21, fresh) is None
+    assert tier(1.19, old) is None
+
+
+def test_a_cut_is_a_sign_only_while_it_is_fresh() -> None:
+    fresh = score(listing(), criteria(), PriceCut(TODAY, 9_000), TODAY)
+    old = score(listing(), criteria(), PriceCut(TODAY - timedelta(days=15), 9_000), TODAY)
     assert fresh is not None and old is not None
-    assert (fresh.tier, old.tier) == (Tier.weekly, None)
-    assert "price cut by $9,000" in fresh.signs[0]
+    assert fresh.signs == ("price cut by $9,000, seen 2027-01-10",)
     assert old.signs == ()
 
 
@@ -272,7 +286,17 @@ def test_requests_are_limited_over_any_31_days_and_across_runs(tmp_path: Path) -
         with pytest.raises(BudgetError):
             store.spend_request(2, NOW + timedelta(days=30))
         store.spend_request(2, NOW + timedelta(days=31))
-        assert store.requests_used() == 2
+        assert store.requests_used(NOW + timedelta(days=31)) == 2
+
+
+def test_a_refused_request_leaves_the_count_right(tmp_path: Path) -> None:
+    later = NOW + timedelta(days=40)
+    with ListingStore(tmp_path / "homes.sqlite") as store:
+        store.spend_request(2, NOW)
+        store.spend_request(2, NOW + timedelta(days=20))
+        with pytest.raises(BudgetError):
+            store.spend_request(1, later)
+        assert store.requests_used(later) == 1
 
 
 def test_looks_are_remembered_by_kind(tmp_path: Path) -> None:
