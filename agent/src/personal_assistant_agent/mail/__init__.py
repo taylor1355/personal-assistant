@@ -14,4 +14,9 @@ only read. Nothing here can change the mailbox. See docs/EMAIL_SORTER.md.
 - ``store``: past decisions and answered proposals, in one file on this PC
 - ``run``: one run from mailbox to record, with counts as output
 - ``check_model``: tries a model on the made-up mail in ``samples.yaml``
+- ``survey``: what real mail is like beside that test, as counts; it uses
+  ``kinds``, ``shape``, ``survey_store`` and ``survey_report``, and is described
+  in docs/EMAIL_SURVEY.md
+- ``judge``: the user says what some of that mail really is. The only part that
+  shows mail, in the user's own window
 """

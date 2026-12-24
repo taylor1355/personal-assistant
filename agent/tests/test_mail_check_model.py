@@ -19,6 +19,7 @@ def test_samples_cover_every_category_but_other_with_reserved_addresses_only():
     assert min(counts.values()) >= 2
     assert all(sample.sender.endswith(".example") for sample in samples)
     assert len({sample.name for sample in samples}) == len(samples)
+    assert all(sample.kind for sample in samples), "the survey counts these per kind"
 
 
 def test_report_counts_right_wrong_and_unsure():
