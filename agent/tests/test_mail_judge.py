@@ -190,3 +190,9 @@ def test_refuses_to_run_where_another_program_reads_along(
 ):
     assert judge.main(["--data", str(tmp_path)]) == 1
     assert "only runs in a window of your own" in capsys.readouterr().err
+
+
+def test_every_category_has_a_number_of_one_digit():
+    assert len(Category) <= 9
+    last = judge.parse_answer(str(len(Category)), "1", None)
+    assert last is not None and last.category is list(Category)[-1]

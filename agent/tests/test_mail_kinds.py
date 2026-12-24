@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from personal_assistant_agent.mail import local_model
 from personal_assistant_agent.mail.kinds import Kind, ask_kind
 from personal_assistant_agent.mail.local_model import LocalModel
 from personal_assistant_agent.mail.message import MailMessage, UnsubscribeKind
@@ -39,6 +40,8 @@ def test_every_kind_is_explained_and_allowed():
     assert json.loads(user["content"]) == {"from": "a@x.example", "subject": "Hi", "text": "Hello"}
     assert answer_format["properties"]["kind"]["enum"] == [kind.value for kind in Kind]
     assert "tools" not in model.asked[0]
+    # Another size would make Ollama load the model again for each question.
+    assert model.asked[0]["options"]["num_ctx"] == local_model._CONTEXT_TOKENS
 
 
 @pytest.mark.parametrize("content", [None, "", "delivery", '{"kind": "secret"}', '{"other": 1}'])

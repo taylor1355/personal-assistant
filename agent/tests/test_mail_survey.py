@@ -239,7 +239,9 @@ def test_prints_rounded_counts_beside_the_test(
     assert "  delivery: 10 (42%) | 1" in lines
     assert any(line.startswith("  in neither: ") and "bill" in line for line in lines)
     assert "it agrees with this model on 19 of 22" in lines
-    assert "  receipt here, newsletter there: 3" in lines
+    assert "  in rarer ways: under 5" in lines  # 3 receipts that the service calls newsletters
+    assert not any("here," in line for line in lines)
+    assert not any("sorted as calendar" in line for line in lines), "none has a calendar file"
     assert "mail you answered: 1 read, 0 of them said to need a reply, 0 put aside" in lines
     assert lines[-1] == "by your judgment: nothing judged yet"
 
@@ -259,7 +261,21 @@ def test_prints_nothing_that_the_mailbox_alone_holds(
         )
     printed = "\n".join(survey_report.survey_lines(store, plan, MODEL))
     assert "wrong: 23" in printed
+    assert "right over all mail" in printed
     assert not [secret for secret in SECRETS if secret in printed]
+
+
+def test_frequent_disagreements_and_calendar_files_are_rounded(
+    store: SurveyStore, plan: Plan, mailbox: FakeMailbox
+):
+    go(store, plan, mailbox, lambda message: verdict(Category.calendar))
+    for reading in store.readings(MODEL).values():
+        shape = reading.shape.model_copy(update={"calendar_file": True})
+        store.add_reading(MODEL, reading.model_copy(update={"shape": shape}))
+    lines = survey_report.survey_lines(store, plan, MODEL)
+    assert "  calendar here, newsletter there: 15" in lines
+    assert "  calendar here, receipt there: 5" in lines  # 7
+    assert "  of the mail with a calendar file, sorted as calendar: 25" in lines  # 24
 
 
 def test_nothing_read_yet(store: SurveyStore, plan: Plan):
@@ -313,7 +329,8 @@ def test_a_frequent_category_counts_for_more_than_a_rare_one(
     lines = survey_report.survey_lines(store, plan, MODEL)
     assert "by your judgment: 4 judged, 1 passed" in lines
     # (12 * 2/2 + 10 * 1/2) / 22, and not 3 of 4
-    assert any(line.startswith("  right over all mail: about 77%, likely") for line in lines)
+    so_far = "  right over the categories judged so far: about"
+    assert any(line.startswith(f"{so_far} 77%, likely") for line in lines)
     assert any(line.startswith("  sorted as receipt: 1 of 2 right, likely") for line in lines)
     assert "  not judged yet: calendar, personal" in lines
     assert "  wrong: 1, of which sure: 1" in lines
@@ -327,7 +344,7 @@ def test_a_frequent_category_counts_for_more_than_a_rare_one(
     # Another model is graded on the same answers, with no new ones.
     go(store, plan, mailbox, lambda message: verdict(Category.personal), model="other:1b")
     other = survey_report.survey_lines(store, plan, "other:1b")
-    assert any(line.startswith("  right over all mail: about 23%") for line in other)
+    assert any(line.startswith(f"{so_far} 23%") for line in other)
     assert not any("sorted as" in line or line.startswith("kind") for line in other)
 
 

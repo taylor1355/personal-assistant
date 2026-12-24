@@ -3,8 +3,8 @@
 Two rules decide what is printed:
 
 - Numbers that describe the mail are rounded to 5, and 1 to 4 becomes "under 5".
-  Each describes one property, and properties are never crossed, because a cell
-  like "personal mail in another language" can come down to one person.
+  Properties are only crossed with the sorter's category, never with each other,
+  because a cell like "personal mail in another language" can come down to one person.
 - Numbers that grade a sorter are exact, and so is how much mail it was graded
   on. They name only the sorter's own categories and kinds, the same for everyone.
 """
@@ -139,7 +139,11 @@ def _form(drawn: Sequence[Reading]) -> list[str]:
         *_table("language", (s.language for s in shapes), languages, ""),
         "form (the made-up test skips the parser, so it covers none of this):",
         *(f"  {name}: {_share(count, total)}" for name, count in traits.items()),
-        f"calendar files sorted as calendar: {as_calendar} of {len(calendar)}",
+        *(
+            [f"  of the mail with a calendar file, sorted as calendar: {about(as_calendar)}"]
+            if len(calendar) >= _ROUND_TO
+            else []
+        ),
     ]
 
 
@@ -190,15 +194,19 @@ def _service_lines(plan: Plan, drawn: Sequence[Reading]) -> list[str]:
     theirs = {r.message_id: c for r in drawn if (c := r.service_category)}
     result = compare({r.message_id: r.verdict for r in drawn}, theirs)
     both = result.agreed + sum(d.count for d in result.disagreements)
+    rarer = sum(d.count for d in result.disagreements if d.count < _ROUND_TO)
     return [
         "",
         "your current service, over all mail received:",
         *(f"  {name}: {_share(count, plan.received)}" for name, count in counts),
         f"it agrees with this model on {result.agreed} of {both}",
+        # Rounded like the mail itself, because it says two things about one message.
         *(
-            f"  {d.ours.value} here, {d.theirs.value} there: {d.count}"
+            f"  {d.ours.value} here, {d.theirs.value} there: {about(d.count)}"
             for d in result.disagreements
+            if d.count >= _ROUND_TO
         ),
+        *([f"  in rarer ways: {about(rarer)}"] if rarer else []),
     ]
 
 
@@ -256,9 +264,10 @@ def judged_lines(
         right[judgment.group] = (hits + hit, judged + 1)
     share, low, high = overall(right, group_sizes)
     missing = [group for group, size in group_sizes.items() if size and group not in right]
+    over = "the categories judged so far" if missing else "all mail"
     return [
         f"by your judgment: {len(pairs)} judged, {passed} passed",
-        f"  right over all mail: about {share:.0%}, likely {low:.0%} to {high:.0%}",
+        f"  right over {over}: about {share:.0%}, likely {low:.0%} to {high:.0%}",
         *(_group_lines(right) if by_group else []),
         *([f"  not judged yet: {_names(missing)}"] if missing else []),
         *_wrong(pairs),
