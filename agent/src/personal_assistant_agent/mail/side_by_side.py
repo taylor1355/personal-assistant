@@ -39,6 +39,8 @@ NEEDS_REPLY: Literal["needs_reply"] = "needs_reply"
 _BEFORE_FIRST = FIRST_LOOK + timedelta(days=1)
 
 Meaning = Category | Literal["needs_reply"] | None
+# Names that people also use for labels of their own.
+_NOT_GUESSED = frozenset({Category.personal, Category.other})
 _LABELS: TypeAdapter[dict[str, Meaning]] = TypeAdapter(dict[str, Meaning])
 
 
@@ -48,7 +50,9 @@ def guess(label: str) -> Meaning:
     if name in ("to_reply", NEEDS_REPLY):
         return NEEDS_REPLY
     singular = name.removesuffix("s")
-    return next((c for c in Category if c.value in (name, singular)), None)
+    return next(
+        (c for c in Category if c.value in (name, singular) and c not in _NOT_GUESSED), None
+    )
 
 
 def write_labels(path: Path, labels: Iterable[str]) -> None:
@@ -100,7 +104,8 @@ def compare_once(data: Path, gmail: Gmail) -> list[str]:
         if name not in ids:
             continue
         labelled = gmail.labelled_ids(ids[name], first - _BEFORE_FIRST, limit=MAX_FOUND)
-        cut_short += len(labelled) >= MAX_FOUND
+        if len(labelled) >= MAX_FOUND:
+            cut_short += 1
         if isinstance(meaning, Category):
             for message_id in labelled:
                 found.setdefault(message_id, set()).add(meaning)
@@ -110,15 +115,22 @@ def compare_once(data: Path, gmail: Gmail) -> list[str]:
     # Mail with two categories there can neither agree nor disagree.
     theirs = {m: next(iter(c)) for m, c in found.items() if len(c) == 1 and m in ours}
     several = sum(len(c) > 1 for m, c in found.items() if m in ours)
-    missed = {m for m in to_reply & ours.keys() if not ours[m].verdict.needs_reply}
+    replies = [ours[m] for m in to_reply & ours.keys()]
+    missed = {d.message_id for d in replies if not d.verdict.needs_reply}
+    # Unsure mail is kept in view, so it isn't missed. But it isn't a right answer either.
+    unsure = sum(d.verdict.category is None for d in replies)
     _write_disagreements(data / DISAGREEMENTS_FILE, ours, theirs, missed)
 
     missing = len(meanings.keys() - ids.keys())
     return [
         *_summary(compare({m: d.verdict for m, d in ours.items()}, theirs), several),
-        f"needs a reply there: {len(to_reply & ours.keys())}, of which not here: {len(missed)}",
+        f"needs a reply there: {len(replies)}, of which not here: {len(missed)}, unsure: {unsure}",
         *([f"problem: {missing} labels in {LABELS_FILE} aren't in Gmail"] if missing else []),
-        *([f"problem: {cut_short} labels have too much mail to read it all"] if cut_short else []),
+        *(
+            [f"problem: {cut_short} labels have too much mail to read it all, so counts are off"]
+            if cut_short
+            else []
+        ),
     ]
 
 
@@ -145,7 +157,7 @@ def _write_disagreements(
     missed: set[str],
 ) -> None:
     """Every one of them, with a link, so that the user can judge who was right."""
-    lines = []
+    lines = ["The links open the first Google account that the browser is signed in to.\n"]
     for message_id, decision in ours.items():
         mine, other = decision.verdict.category, theirs.get(message_id)
         notes = []

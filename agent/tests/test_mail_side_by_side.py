@@ -73,7 +73,7 @@ def gmail() -> FakeGmail:
         {
             "Newsletter": ["same", "differs", "unsure", "two-labels", "not-ours"],
             "Receipts": ["two-labels"],
-            "To Reply": ["reply-seen", "reply-missed", "not-ours"],
+            "To Reply": ["reply-seen", "reply-missed", "unsure", "not-ours"],
             "secret-club": ["same"],
         }
     )
@@ -101,11 +101,11 @@ def test_compares_as_counts_and_keeps_the_senders_in_the_folder(data: Path, gmai
         "unsure here: 1",
         "no category there: 3",
         "more than one category there: 1",
-        "needs a reply there: 2, of which not here: 1",
+        "needs a reply there: 3, of which not here: 1, unsure: 1",
     ]
     listed = (data / side_by_side.DISAGREEMENTS_FILE).read_text(encoding="utf-8").splitlines()
     link = "https://mail.google.com/mail/u/0/#all/"
-    assert listed == [
+    assert listed[1:] == [
         f"marketing here, newsletter there\tdiffers@x.example\t{link}differs",
         f"needs a reply there, not here\treply-missed@x.example\t{link}reply-missed",
     ]
@@ -117,12 +117,12 @@ def test_missing_and_overfull_labels_are_reported(
     data: Path, gmail: FakeGmail, monkeypatch: pytest.MonkeyPatch
 ):
     side_by_side.write_labels(data / side_by_side.LABELS_FILE, gmail.labels())
-    monkeypatch.setattr(side_by_side, "MAX_FOUND", 3)
+    monkeypatch.setattr(side_by_side, "MAX_FOUND", 4)
     del gmail.labelled["Receipts"]
     lines = side_by_side.compare_once(data, gmail)
     assert lines[-2:] == [
         "problem: 1 labels in labels.yaml aren't in Gmail",
-        "problem: 2 labels have too much mail to read it all",
+        "problem: 2 labels have too much mail to read it all, so counts are off",
     ]
 
 
@@ -133,6 +133,7 @@ def test_missing_and_overfull_labels_are_reported(
         ("notifications", Category.notification),
         ("to-reply", "needs_reply"),
         ("Awaiting Reply", None),
+        ("Personal", None),
         ("s", None),
     ],
 )
