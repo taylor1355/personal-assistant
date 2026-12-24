@@ -261,3 +261,9 @@ def test_unload_asks_ollama_to_free_the_memory(ollama: FakeOllama):
     assert ollama.requests == [
         ("/api/generate", {"model": "m", "keep_alive": 0, "stream": False})
     ]
+
+
+def test_loaded_describes_this_model_only(ollama: FakeOllama):
+    assert LocalModel("m", ollama.url).loaded() == ollama.entry
+    assert LocalModel("missing", ollama.url).loaded() is None
+    assert ollama.paths == ["/api/ps", "/api/ps"]
