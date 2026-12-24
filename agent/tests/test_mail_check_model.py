@@ -41,6 +41,8 @@ def test_report_counts_right_wrong_and_unsure():
         "seconds per email: first 9.0, slowest after that 2.0",
         "wrong category:",
         "  aunt-says-thanks: receipt instead of personal (high confidence)",
+        "wrong about a reply:",
+        "  aunt-says-thanks: not needed",
     ]
 
 
@@ -65,3 +67,17 @@ def test_main_reports_on_a_local_model(
 def test_main_stops_for_a_cloud_model(capsys: pytest.CaptureFixture[str]):
     assert check_model.main(["--model", "m:cloud"]) == 1
     assert "cloud model" in capsys.readouterr().err
+
+
+def test_report_names_a_reply_that_would_be_missed():
+    sample = next(s for s in check_model.load_samples() if s.needs_reply)
+    silent = Verdict(
+        category=sample.category,
+        needs_reply=False,
+        confidence=Confidence.high,
+        source=Source.model,
+    )
+    assert check_model.report([sample], lambda _: silent)[-2:] == [
+        "wrong about a reply:",
+        f"  {sample.name}: missed",
+    ]

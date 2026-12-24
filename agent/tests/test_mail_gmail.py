@@ -82,6 +82,33 @@ def test_no_new_mail_is_an_empty_list(gmail: Gmail, google: FakeGoogle):
     assert gmail.new_ids(AFTER, limit=10) == []
 
 
+def test_labels_are_the_users_own(gmail: Gmail, google: FakeGoogle):
+    google.answers["/labels"] = [
+        (
+            200,
+            {
+                "labels": [
+                    {"id": "INBOX", "name": "INBOX", "type": "system"},
+                    {"id": "Label_1", "name": "Newsletter", "type": "user"},
+                ]
+            },
+        )
+    ]
+    assert gmail.labels() == {"Newsletter": "Label_1"}
+    google.answers["/labels"] = [(200, {"labels": [{"name": "secret", "type": "user"}]})]
+    with pytest.raises(GmailError) as caught:
+        gmail.labels()
+    assert "secret" not in str(caught.value)
+
+
+def test_labelled_ids_asks_for_one_label(gmail: Gmail, google: FakeGoogle):
+    google.answers["/messages"] = [(200, {"messages": [{"id": "a1"}]})]
+    assert gmail.labelled_ids("Label_1", AFTER, limit=5) == ["a1"]
+    asked = parse_qs(urlsplit(google.requests[-1][2]).query)
+    assert asked["labelIds"] == ["Label_1"]
+    assert asked["q"] == [f"-in:sent -in:drafts -in:chats after:{int(AFTER.timestamp())}"]
+
+
 def test_raw_decodes_gmails_unpadded_base64(gmail: Gmail, google: FakeGoogle):
     raw = b"Subject: \xff\xfe?>\r\n\r\nx"
     encoded = base64.urlsafe_b64encode(raw).decode().rstrip("=")

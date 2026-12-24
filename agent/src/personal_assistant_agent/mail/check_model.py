@@ -60,6 +60,7 @@ def report(
     """Run every sample and describe the result, one line each."""
     right = replies_right = unsure = 0
     misses: list[str] = []
+    reply_misses: list[str] = []
     sure_and_wrong = 0
     seconds: list[float] = []
     for sample in samples:
@@ -69,7 +70,12 @@ def report(
         if verdict.category is None:
             unsure += 1
             continue
-        replies_right += verdict.needs_reply is sample.needs_reply
+        if verdict.needs_reply is sample.needs_reply:
+            replies_right += 1
+        else:
+            # Missing one is worse than a false alarm, so say which it was.
+            kind = "missed" if sample.needs_reply else "not needed"
+            reply_misses.append(f"  {sample.name}: {kind}")
         if verdict.category is sample.category:
             right += 1
         else:
@@ -88,6 +94,7 @@ def report(
         f"seconds per email: first {seconds[0]:.1f}, slowest after that"
         f" {max(seconds[1:], default=0.0):.1f}",
         *(["wrong category:", *misses] if misses else []),
+        *(["wrong about a reply:", *reply_misses] if reply_misses else []),
     ]
 
 

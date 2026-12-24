@@ -140,10 +140,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--model", required=True, help="Ollama model name, as `ollama list` has it")
     args = parser.parse_args(argv)
     try:
-        if not args.data.is_dir():
-            raise SetupError("the data folder doesn't exist")
-        if _in_a_repo(args.data):
-            raise SetupError("the data folder must be outside any git repo")
+        check_data_folder(args.data)
         model = LocalModel(args.model)
         model.check_local()
         gmail = Gmail(args.data / SIGN_IN_FILE)
@@ -154,9 +151,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-def _in_a_repo(folder: Path) -> bool:
+def check_data_folder(folder: Path) -> None:
+    if not folder.is_dir():
+        raise SetupError("the data folder doesn't exist")
     resolved = folder.resolve()
-    return any((parent / ".git").exists() for parent in (resolved, *resolved.parents))
+    if any((parent / ".git").exists() for parent in (resolved, *resolved.parents)):
+        raise SetupError("the data folder must be outside any git repo")
 
 
 if __name__ == "__main__":
