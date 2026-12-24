@@ -282,6 +282,12 @@ def is_public_https(url: str) -> bool:
 
 def _body_text(msg: Message) -> str:
     """The readable text: the plain part when it says something, else the HTML."""
+    plain, html = body_parts(msg)
+    return plain or html_text(html)
+
+
+def body_parts(msg: Message) -> tuple[str, str]:
+    """The readable plain text, and the HTML as it was sent. Attachments are left out."""
     plain: list[str] = []
     html: list[str] = []
     for part in msg.walk():
@@ -294,8 +300,12 @@ def _body_text(msg: Message) -> str:
             plain.append(_part_text(part))
         elif kind == "text/html":
             html.append(_part_text(part))
-    text = _squash("\n".join(plain))
-    return text or _squash(_strip_html("\n".join(html)))
+    return _squash("\n".join(plain)), "\n".join(html)
+
+
+def html_text(html: str) -> str:
+    """What a reader would see of the HTML."""
+    return _squash(_strip_html(html))
 
 
 def _part_text(part: Message) -> str:

@@ -6,7 +6,7 @@ Sorts mail on the PC with approved rules and a local model. So far it only reads
 
 | Where | What |
 |---|---|
-| The data folder on the PC | The read-only Gmail sign-in, the approved rules (`rules.yaml`), and a record of decisions: message id, sender, category and unsubscribe link, for 100 days, plus the ids of mail still to sort. The comparison adds your label names (`labels.yaml`) and a list of disagreements. Never a subject or any text |
+| The data folder on the PC | The read-only Gmail sign-in, the approved rules (`rules.yaml`), and a record of decisions: message id, sender, category and unsubscribe link, for 100 days, plus the ids of mail still to sort. The comparison adds your label names (`labels.yaml`) and a list of disagreements, and the survey adds its own record (`survey.sqlite`). Never a subject or any text |
 | Its output | Counts only |
 | Google | Requests to read mail |
 | Anywhere else | Nothing |
@@ -115,6 +115,10 @@ uv run --project agent python -m personal_assistant_agent.mail.side_by_side `
 2. Later runs print the counts, which are safe to share, and write `disagreements.txt` to the data folder. It names senders and links to each message, so that you can judge who was right. Don't share that one.
 
 A label for mail that needs a reply usually goes away once you've answered, so that count only covers mail still waiting. Mail that the sorter was unsure about is counted apart there.
+
+## Measure it on your real mail
+
+[EMAIL_SURVEY.md](EMAIL_SURVEY.md) samples three months of mail, shows what the made-up test leaves out, and lets you grade the sorter. It keeps `survey.sqlite` in the same data folder.
 
 ## Limits
 

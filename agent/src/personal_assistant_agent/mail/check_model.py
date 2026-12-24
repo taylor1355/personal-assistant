@@ -19,6 +19,7 @@ from typing import Annotated
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+from personal_assistant_agent.mail.kinds import Kind
 from personal_assistant_agent.mail.local_model import DEFAULT_URL, LocalModel, LocalModelError
 from personal_assistant_agent.mail.message import MailMessage, UnsubscribeKind
 from personal_assistant_agent.mail.rules import Category, Confidence, Verdict
@@ -35,6 +36,8 @@ class Sample(BaseModel):
     text: str
     category: Category
     needs_reply: bool
+    # Only the survey uses it, to show which kinds have no made-up email.
+    kind: Kind | None = None
 
     def as_message(self) -> MailMessage:
         return MailMessage(
