@@ -25,7 +25,7 @@ First do the setup in [EMAIL_SORTER.md](EMAIL_SORTER.md). Then run all of this a
 
    It reads up to 500 messages and asks the model two questions about each. Ctrl+C stops it, and the same command goes on from there.
 
-3. **Say what some of the mail really is.** This shows up to 15 messages from each category, one at a time, without the sorter's answer. Type a number for each. You can stop with `q` and go on later:
+3. **Say what some of the mail really is.** This shows up to 15 messages from each category, one at a time, without the sorter's answer. Type a number for each. News of a delivery is a notification, and a receipt records an order, a payment or a booking. You can stop with `q` and go on later:
 
    ```powershell
    uv run --project agent python -m personal_assistant_agent.mail.judge `
