@@ -21,7 +21,7 @@ Branch `claude/modest-goldberg-361b61` — 5 commits (MCP server, briefing+tools
 
 ### Loose ends
 - **Reboot-test** the gateway auto-start (the one thing untested headless).
-- **PA-23** model benchmark (qwen3.6 vs hermes4.3:36b; latency at the chosen context).
+- **PA-23** model benchmark (latency at the chosen context). The checks are in [pa_mcp/README.md](../pa_mcp/README.md#hermes-wiring).
 - `linear_cli.py` node-direct fix is committed on the branch **and** sits in `main`'s working tree (reconciles on merge).
 - `docs/ARCHITECTURE.md` etc. still describe the pre-pivot NeMo/Go design — a docs-alignment pass is owed.
 
