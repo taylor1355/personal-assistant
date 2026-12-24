@@ -234,3 +234,81 @@ def test_answer_without_a_key_or_too_long_is_an_error(
 def test_no_connection_is_a_clear_error():
     with pytest.raises(GmailError, match=r"no answer from nowhere\.invalid"):
         gmail_module.https("nowhere.invalid", "GET", "/", {}, None)
+
+
+def _thread(*messages: tuple[str, int, list[str]]) -> tuple[int, Any]:
+    start = int(AFTER.timestamp())
+    entries = [
+        {"id": m, "internalDate": str((start + hours * 3600) * 1000), "labelIds": labels}
+        for m, hours, labels in messages
+    ]
+    return 200, {"messages": entries}
+
+
+def test_answered_is_the_last_mail_before_each_reply(gmail: Gmail, google: FakeGoogle):
+    google.answers["/messages"] = [
+        (200, {"messages": [{"id": "5", "threadId": "a"}, {"id": "6", "threadId": "a"}]})
+    ]
+    google.answers["/threads/a"] = [
+        _thread(  # out of order on purpose
+            ("5", 3, ["SENT"]),
+            ("1", 1, ["INBOX"]),
+            ("2", 2, []),
+            ("6", 5, ["SENT", "INBOX"]),  # a second one in a row answers nothing more
+            ("7", 6, ["INBOX"]),  # not answered yet
+        )
+    ]
+    assert gmail.answered_ids(AFTER, limit=10) == ["2"]
+    paths = [path for _, _, path in google.requests[1:]]
+    assert len(paths) == 2, "each conversation is asked for once"
+    # Without this, Google would send the start of each message's text along.
+    assert parse_qs(urlsplit(paths[1]).query)["fields"] == [
+        "messages(id,internalDate,labelIds)"
+    ]
+
+
+def test_mail_the_user_started_or_answered_long_ago_does_not_count(
+    gmail: Gmail, google: FakeGoogle
+):
+    google.answers["/messages"] = [
+        (200, {"messages": [{"id": "1", "threadId": t} for t in ("a", "b", "c", "d")]})
+    ]
+    google.answers["/threads/a"] = [_thread(("1", 1, ["SENT"]), ("2", 2, ["INBOX"]))]
+    google.answers["/threads/b"] = [_thread(("3", -1, ["INBOX"]), ("4", 2, ["SENT"]))]
+    google.answers["/threads/c"] = [_thread(("5", 1, ["TRASH"]), ("6", 2, ["SENT"]))]
+    google.answers["/threads/d"] = [(404, {})]
+    assert gmail.answered_ids(AFTER, limit=10) == []
+
+
+def test_answered_stops_at_the_limit(gmail: Gmail, google: FakeGoogle):
+    google.answers["/messages"] = [
+        (200, {"messages": [{"id": "1", "threadId": "a"}, {"id": "2", "threadId": "b"}]})
+    ]
+    google.answers["/threads/a"] = [_thread(("3", 1, []), ("1", 2, ["SENT"]))]
+    assert gmail.answered_ids(AFTER, limit=1) == ["3"]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "secret",
+        {"id": "1", "internalDate": "1", "labelIds": "secret"},
+        {"id": "1", "internalDate": "secret"},
+        {"id": "1"},
+    ],
+)
+def test_a_strange_conversation_stops_without_quoting_it(
+    gmail: Gmail, google: FakeGoogle, entry: object
+):
+    google.answers["/messages"] = [(200, {"messages": [{"id": "1", "threadId": "a"}]})]
+    google.answers["/threads/a"] = [(200, {"messages": [entry]})]
+    with pytest.raises(GmailError) as caught:
+        gmail.answered_ids(AFTER, limit=1)
+    assert "secret" not in str(caught.value)
+
+
+def test_raw_comes_with_its_labels(gmail: Gmail, google: FakeGoogle):
+    google.answers["/messages/a1"] = [(200, {"raw": "SGk", "labelIds": ["INBOX", "Label_1"]})]
+    google.answers["/messages/a2"] = [(200, {"raw": "SGk"})]
+    assert gmail.raw_and_labels("a1") == (b"Hi", frozenset({"INBOX", "Label_1"}))
+    assert gmail.raw_and_labels("a2") == (b"Hi", frozenset())

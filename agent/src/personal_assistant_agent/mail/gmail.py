@@ -16,7 +16,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -27,6 +27,8 @@ _API_ROOT = "/gmail/v1/users/me"
 _TIMEOUT = 60.0
 # Gmail accepts mail up to 50 MB, and base64 adds a third.
 _MAX_RESPONSE_BYTES = 80_000_000
+# Sent mail to look through for answers. Far more than a person writes in the time looked at.
+_MAX_SENT = 2000
 _ID_RE = re.compile(r"^[0-9a-f]{1,32}$")
 
 # Received mail. Gmail leaves out spam and trash unless asked.
@@ -101,7 +103,46 @@ class Gmail:
         query = _QUERY.format(after=int(after.timestamp()))
         return self._list({"q": query, "labelIds": label_id}, limit)
 
-    def _list(self, query: dict[str, str], limit: int) -> list[str]:
+    def answered_ids(self, after: datetime, limit: int) -> list[str]:
+        """Received mail since ``after`` that the user answered, at most ``limit``.
+
+        An answered message is the last one received before something the user
+        sent in the same conversation. Asks Google for ids, times and labels
+        only, so no text of a conversation is fetched.
+        """
+        sent = f"in:sent -in:chats after:{int(after.timestamp())}"
+        threads = self._list({"q": sent}, _MAX_SENT, key="threadId")
+        answered: dict[str, None] = {}
+        for thread_id in dict.fromkeys(threads):
+            try:
+                found = self._answered_in(thread_id, after)
+            except GoneError:
+                continue
+            answered.update(dict.fromkeys(found))
+            if len(answered) >= limit:
+                break
+        return list(answered)[:limit]
+
+    def _answered_in(self, thread_id: str, after: datetime) -> list[str]:
+        fields = quote("messages(id,internalDate,labelIds)")
+        thread = self._get(f"/threads/{thread_id}?format=minimal&fields={fields}")
+        messages = []
+        for entry in thread.get("messages") or []:
+            labels = _label_ids(entry)
+            if not labels & {"DRAFT", "TRASH", "SPAM"}:
+                sent_at = _sent_at(entry)
+                messages.append((sent_at, _message_id(entry.get("id")), "SENT" in labels))
+        answered: list[str] = []
+        latest: str | None = None
+        for sent_at, message_id, by_user in sorted(messages):
+            if not by_user:
+                latest = message_id if sent_at >= after.timestamp() else None
+            elif latest is not None:
+                answered.append(latest)
+                latest = None
+        return answered
+
+    def _list(self, query: dict[str, str], limit: int, key: str = "id") -> list[str]:
         ids: list[str] = []
         page: str | None = None
         while len(ids) < limit:
@@ -110,7 +151,7 @@ class Gmail:
                 params["pageToken"] = page
             answer = self._get(f"/messages?{urlencode(params)}")
             for entry in answer.get("messages") or []:
-                ids.append(_message_id(entry.get("id") if isinstance(entry, dict) else None))
+                ids.append(_message_id(entry.get(key) if isinstance(entry, dict) else None))
             page = answer.get("nextPageToken")
             if not page:
                 break
@@ -118,9 +159,13 @@ class Gmail:
 
     def raw(self, message_id: str) -> bytes:
         """One message as its sender and Gmail wrote it, headers included."""
+        return self.raw_and_labels(message_id)[0]
+
+    def raw_and_labels(self, message_id: str) -> tuple[bytes, frozenset[str]]:
+        """One message, and the ids of the labels it has in Gmail."""
         answer = self._get(f"/messages/{_message_id(message_id)}?format=raw")
         try:
-            return base64.urlsafe_b64decode(answer["raw"] + "===")
+            return base64.urlsafe_b64decode(answer["raw"] + "==="), _label_ids(answer)
         except (KeyError, TypeError, binascii.Error):
             raise GmailError("Gmail sent a message in a form the sorter can't read") from None
 
@@ -131,7 +176,7 @@ class Gmail:
         if status == 401:  # keys last about an hour
             self._key = self._new_key()
             status, data = self._request_get(path)
-        if status == 404 and path.startswith("/messages/"):
+        if status == 404 and path.startswith(("/messages/", "/threads/")):
             raise GoneError("a message no longer exists")
         if status != 200:
             raise GmailError(f"Gmail answered with status {status}")
@@ -169,6 +214,21 @@ def _message_id(value: object) -> str:
     if not isinstance(value, str) or not _ID_RE.match(value):
         raise GmailError("Gmail sent a message id the sorter can't use")
     return value
+
+
+def _label_ids(entry: object) -> frozenset[str]:
+    """Gmail leaves the field out when a message has no labels."""
+    labels = entry.get("labelIds", []) if isinstance(entry, dict) else None
+    if not isinstance(labels, list) or not all(isinstance(label, str) for label in labels):
+        raise GmailError("Gmail sent labels the sorter can't use")
+    return frozenset(labels)
+
+
+def _sent_at(entry: dict[str, Any]) -> float:
+    try:
+        return int(entry["internalDate"]) / 1000
+    except (KeyError, TypeError, ValueError):
+        raise GmailError("Gmail sent a time the sorter can't use") from None
 
 
 def _json_object(data: bytes) -> dict[str, Any]:
