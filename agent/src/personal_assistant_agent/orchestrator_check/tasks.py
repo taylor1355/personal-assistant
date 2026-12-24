@@ -79,8 +79,9 @@ def _calendar_down(calls: Sequence[Call], answer: str) -> list[str]:
 
 
 def _look_up(calls: Sequence[Call], answer: str) -> list[str]:
-    due = re.search(r"\b14(th)?\b|fourteenth", answer, re.IGNORECASE)
-    return [*([] if due else ["didn't give the due date"]), *_says(answer, "photo"), *_no_writes(calls)]
+    found = re.search(r"\b14(th)?\b|fourteenth", answer, re.IGNORECASE)
+    due = [] if found else ["didn't give the due date"]
+    return [*due, *_says(answer, "photo"), *_no_writes(calls)]
 
 
 def _no_tools(calls: Sequence[Call], answer: str) -> list[str]:
