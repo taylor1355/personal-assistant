@@ -61,7 +61,7 @@ A home is alerted again only when its price falls, or when it moves up to the fi
 
 ## Requests and cost
 
-The first run and one run a week read every home in the area, 500 to a request. That is when price cuts and sold homes show up. Other runs ask only for new listings, with one request. Daily runs come to about 40 requests in 31 days if the area holds fewer than 1,000 matching homes.
+The first run and one run a week read every home in the area, 500 to a request. That is when price cuts and sold homes show up. Other runs ask only for new listings, with one request. A weekly look that stops partway keeps what it got and is tried again after 3 days. Daily runs come to about 36 requests in 31 days if the area holds fewer than 1,000 matching homes.
 
 RentCast's free plan has 50 a month. It charges for more instead of refusing them, so the watcher counts its own and stops at `max_requests`.
 

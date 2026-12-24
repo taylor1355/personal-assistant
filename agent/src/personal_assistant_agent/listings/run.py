@@ -35,6 +35,9 @@ HOMES_FILE = "homes.sqlite"
 REPORT_FILE = "report.md"
 # Every home is looked at this often, which is when cuts and sales are seen.
 SWEEP_EVERY = timedelta(days=7)
+# After one that stopped partway. A fault that lasts would otherwise cost several
+# requests a day, and keep the cheaper look for new homes from ever running.
+RETRY_AFTER = timedelta(days=3)
 # A daily run drifts by minutes. Without this, a sweep would slip to day 8.
 _SLACK = timedelta(hours=6)
 # Homes can reach RentCast a day after they are listed.
@@ -58,8 +61,9 @@ def run_once(data: Path, now: datetime, transport: Transport = https) -> tuple[l
             store.spend_request(criteria.max_requests, now)
 
         rentcast = RentCast(data / KEY_FILE, criteria, spend, transport)
-        last_sweep = store.last_look(Look.everything)
-        sweep = last_sweep is None or now - last_sweep >= SWEEP_EVERY - _SLACK
+        sweep = _due(store, Look.everything, SWEEP_EVERY, now) and _due(
+            store, Look.partial, RETRY_AFTER, now
+        )
         notes: list[str] = []
         problem: str | None = None
         try:
@@ -69,8 +73,10 @@ def run_once(data: Path, now: datetime, transport: Transport = https) -> tuple[l
         else:
             changes = store.save(found.listings, now, found.complete)
             problem = found.problem
-            if problem is None:
-                store.record_look(Look.everything if sweep else Look.new, now)
+            if not sweep:
+                store.record_look(Look.new, now)
+            else:
+                store.record_look(Look.partial if problem else Look.everything, now)
             notes = _notes(found, sweep, changes.new, changes.price_changes, criteria)
 
         candidates = _candidates(store, criteria, now.date())
@@ -88,9 +94,16 @@ def run_once(data: Path, now: datetime, transport: Transport = https) -> tuple[l
         return [*lines, f"problem: {problem}"] if problem else lines, problem is None
 
 
+def _due(store: ListingStore, kind: Look, every: timedelta, now: datetime) -> bool:
+    last = store.last_look(kind)
+    return last is None or now - last >= every - _SLACK
+
+
 def _days_back(store: ListingStore, now: datetime) -> int:
-    looks = [look for kind in Look if (look := store.last_look(kind)) is not None]
-    return max(math.ceil((now - max(looks)) / timedelta(days=1)), 0) + _LATE_DAYS
+    """How far back new homes may have been missed. A partial look saw no more than some."""
+    looks = [store.last_look(Look.new), store.last_look(Look.everything)]
+    last = max((look for look in looks if look is not None), default=now - SWEEP_EVERY)
+    return max(math.ceil((now - last) / timedelta(days=1)), 0) + _LATE_DAYS
 
 
 def _candidates(store: ListingStore, criteria: Criteria, today: date) -> list[Candidate]:

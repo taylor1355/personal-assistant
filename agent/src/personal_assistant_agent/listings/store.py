@@ -26,6 +26,8 @@ BILLING_WINDOW = timedelta(days=31)
 class Look(str, Enum):  # noqa: UP042 (same choice as models.Action)
     new = "new"
     everything = "everything"
+    # A look at everything that stopped partway.
+    partial = "partial"
 
 
 @dataclass(frozen=True)

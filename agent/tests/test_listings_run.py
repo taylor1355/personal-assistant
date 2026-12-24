@@ -165,6 +165,27 @@ def test_a_failed_look_reports_keeps_the_homes_and_is_tried_again(data: Path) ->
     assert "offset" in api.queries[-1]  # still the weekly look
 
 
+def test_a_fault_that_lasts_costs_little_and_new_homes_are_still_found(data: Path) -> None:
+    api = FakeRentCast([home(n, price=600_000) for n in range(2 * PAGE_SIZE)])
+    fresh = home(9_999)
+
+    def faulty(host: str, path: str, headers: dict[str, str]) -> tuple[int, dict[str, str], bytes]:
+        status, names, body = api(host, path, headers)
+        if api.queries[-1].get("offset") == str(PAGE_SIZE):
+            return 500, {}, b""
+        if "daysOld" in path:
+            return 200, names, json.dumps([fresh]).encode()
+        return status, names, body
+
+    runs = [run.run_once(data, NOW + timedelta(days=day), faulty) for day in range(31)]
+    sweeps = [q.get("daysOld") is None for q in api.queries]
+    assert "9999 Made Up Rd" in runs[1][0][1]
+    assert api.queries[2]["daysOld"] == "*:9"  # nothing complete was seen before it
+    assert len(api.queries) <= 45
+    assert sum(sweeps) == 2 * 11  # two requests, every third day
+    assert not any("requests for these 31 days" in lines[-1] for lines, _ in runs)
+
+
 def test_an_empty_answer_does_not_clear_the_record(data: Path) -> None:
     api = FakeRentCast([home(1)])
     run.run_once(data, NOW, api)
@@ -262,7 +283,7 @@ def test_homes_from_before_a_failed_page_are_kept_and_the_look_is_repeated(data:
     assert lines[-1].startswith("problem: all 3 requests")
     assert "9999 Made Up Rd" in lines[1]
     write_settings(data, max_requests=8)
-    lines, worked = run.run_once(data, NOW + timedelta(days=1), api)
+    lines, worked = run.run_once(data, NOW + timedelta(days=3), api)
     assert worked
     assert f"homes for sale: {3 * PAGE_SIZE + 1}, {3 * PAGE_SIZE + 1} in your counties" in lines
 
