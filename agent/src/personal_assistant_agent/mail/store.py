@@ -110,6 +110,11 @@ class DecisionStore:
         rows = self._db.execute("SELECT decision FROM decisions ORDER BY sorted_at, rowid")
         return [Decision.model_validate_json(row[0]) for row in rows]
 
+    def first_sorted(self) -> datetime | None:
+        """When the oldest remembered decision was made, or None with none."""
+        row = self._db.execute("SELECT MIN(sorted_at) FROM decisions").fetchone()
+        return datetime.fromisoformat(row[0]) if row[0] else None
+
     def forget_old(self, now: datetime) -> int:
         """Returns how much mail was given up on, so that the run can say so."""
         limit = (_utc(now - KEEP),)

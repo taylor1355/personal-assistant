@@ -83,13 +83,29 @@ class Gmail:
 
     def new_ids(self, after: datetime, limit: int) -> list[str]:
         """Ids of received mail since ``after``, newest first, at most ``limit``."""
+        return self._list({"q": _QUERY.format(after=int(after.timestamp()))}, limit)
+
+    def labels(self) -> dict[str, str]:
+        """The user's own labels: name to id. Gmail's built-in ones are left out."""
+        found: dict[str, str] = {}
+        for entry in self._get("/labels").get("labels") or []:
+            if isinstance(entry, dict) and entry.get("type") == "user":
+                name, label_id = entry.get("name"), entry.get("id")
+                if not isinstance(name, str) or not isinstance(label_id, str):
+                    raise GmailError("Gmail sent a label the sorter can't use")
+                found[name] = label_id
+        return found
+
+    def labelled_ids(self, label_id: str, after: datetime, limit: int) -> list[str]:
+        """Ids of received mail with this label since ``after``, at most ``limit``."""
+        query = _QUERY.format(after=int(after.timestamp()))
+        return self._list({"q": query, "labelIds": label_id}, limit)
+
+    def _list(self, query: dict[str, str], limit: int) -> list[str]:
         ids: list[str] = []
         page: str | None = None
         while len(ids) < limit:
-            params = {
-                "q": _QUERY.format(after=int(after.timestamp())),
-                "maxResults": str(min(limit - len(ids), 500)),
-            }
+            params = {**query, "maxResults": str(min(limit - len(ids), 500))}
             if page is not None:
                 params["pageToken"] = page
             answer = self._get(f"/messages?{urlencode(params)}")

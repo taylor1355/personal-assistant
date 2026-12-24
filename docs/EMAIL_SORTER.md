@@ -6,7 +6,7 @@ Sorts mail on the PC with approved rules and a local model. So far it only reads
 
 | Where | What |
 |---|---|
-| The data folder on the PC | The read-only Gmail sign-in, the approved rules (`rules.yaml`), and a record of decisions: message id, sender, category and unsubscribe link, for 100 days, plus the ids of mail still to sort. Never a subject or any text |
+| The data folder on the PC | The read-only Gmail sign-in, the approved rules (`rules.yaml`), and a record of decisions: message id, sender, category and unsubscribe link, for 100 days, plus the ids of mail still to sort. The comparison adds your label names (`labels.yaml`) and a list of disagreements. Never a subject or any text |
 | Its output | Counts only |
 | Google | Requests to read mail |
 | Anywhere else | Nothing |
@@ -64,8 +64,22 @@ To undo it all, remove the app under "Third-party apps & services" in your Googl
 
 A rule only matches mail that Gmail tied to that sender.
 
+## Compare it with your current sorter
+
+While another service still labels your mail, this counts how often the two agree. Run it as `mail-sorter` too:
+
+```powershell
+uv run --project agent python -m personal_assistant_agent.mail.side_by_side `
+  --data "$env:LOCALAPPDATA\mail"
+```
+
+1. The first run writes your label names to `labels.yaml` in the data folder, and stops. Beside each label the other service uses, put the category it stands for, or `needs_reply`. Labels whose name already says it are filled in, so check that those are the service's and not your own. Leave the rest as `null`.
+2. Later runs print the counts, which are safe to share, and write `disagreements.txt` to the data folder. It names senders and links to each message, so that you can judge who was right. Don't share that one.
+
+A label for mail that needs a reply usually goes away once you've answered, so that count only covers mail still waiting.
+
 ## Limits
 
-- The sorter's account protects the sign-in and the record, not the text on its way to the model. Ollama normally runs in your account. A session that runs as you could turn on Ollama's debug log, or put another program on its port, and see the mail that is sorted from then on. Nothing does this by accident, but it's a gap. Closing it means running Ollama in an account of its own (PA-24).
+- The sorter's account protects the sign-in and the record, not the text on its way to the model. Ollama normally runs in your account. A session that runs as you could turn on Ollama's debug log, or put another program on its port, and see the mail that is sorted from then on. Nothing does this by accident, but it's a gap. Closing it means running Ollama in an account of its own (PA-148).
 - The run doesn't check whether the PC is busy yet. The shared compute pool (PA-147) will do that, so run it by hand until then.
 - If the output says that Gmail confirmed almost no senders, Gmail's headers differ from what `mail/message.py` expects. Rules and unsubscribes then stay off, which is the safe side.
