@@ -236,7 +236,7 @@ def test_prints_rounded_counts_beside_the_test(
     assert "  receipt: 10 (42%) | 3" in lines
     assert "  personal: under 5 | 5" in lines
     assert "  cold_email: none | 3" in lines
-    assert "  delivery: 10 (42%) | 1" in lines
+    assert "  delivery: 10 (42%) | 7" in lines
     assert any(line.startswith("  in neither: ") and "bill" in line for line in lines)
     assert "it agrees with this model on 19 of 22" in lines
     assert "  in rarer ways: under 5" in lines  # 3 receipts that the service calls newsletters

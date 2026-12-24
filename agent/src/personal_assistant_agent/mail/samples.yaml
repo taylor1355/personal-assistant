@@ -83,6 +83,76 @@
   sender: track@quickparcel.example
   subject: Your parcel arrives tomorrow
   text: "Your parcel from Stridewell is out with our driver tomorrow between 10:00 and 14:00. Change delivery options online."
+  category: notification
+  needs_reply: false
+- name: shipped
+  kind: delivery
+  sender: orders@stridewell.example
+  subject: Your order SW-1001 has shipped
+  text: "Good news, your trail shoes are on their way. Track the parcel with number QP-552."
+  category: notification
+  needs_reply: false
+- name: out-for-delivery
+  kind: delivery
+  sender: track@quickparcel.example
+  subject: Out for delivery
+  text: "Parcel QP-552 is on the van. We expect to reach you between 11:00 and 12:00."
+  category: notification
+  needs_reply: false
+- name: delivered
+  kind: delivery
+  sender: track@quickparcel.example
+  subject: Delivered
+  text: "Parcel QP-552 was delivered at 11:42 and left with you at the front door."
+  category: notification
+  needs_reply: false
+- name: delayed
+  kind: delivery
+  sender: track@quickparcel.example
+  subject: Your parcel is running late
+  text: "Parcel QP-552 from Stridewell is delayed. We now expect to deliver it on Friday."
+  category: notification
+  needs_reply: false
+- name: ready-to-collect
+  kind: delivery
+  sender: hello@cornerlocker.example
+  subject: Your parcel is ready to collect
+  text: "Your Papermoon order is in locker 14 until Sunday. Open it with the code in our app."
+  category: notification
+  needs_reply: false
+- name: missed-delivery
+  kind: delivery
+  sender: post@northmail.example
+  subject: Sorry we missed you
+  text: "We tried to deliver your parcel from Papermoon today. We'll try again tomorrow."
+  category: notification
+  needs_reply: false
+- name: courier-new-sign-in
+  kind: security
+  sender: security@quickparcel.example
+  subject: New sign-in to your QuickParcel account
+  text: "Someone signed in to your QuickParcel account from a new phone. If it was you, there's nothing to do."
+  category: notification
+  needs_reply: false
+- name: courier-app-maintenance
+  kind: account
+  sender: no-reply@quickparcel.example
+  subject: Our app will be offline on Sunday
+  text: "Tracking won't be available in the QuickParcel app on Sunday from 02:00 to 04:00 while we do maintenance."
+  category: notification
+  needs_reply: false
+- name: free-delivery-offer
+  kind: offer
+  sender: offers@stridewell.example
+  subject: Free delivery this weekend
+  text: "No delivery fee on any order until Sunday. Find your next pair now."
+  category: marketing
+  needs_reply: false
+- name: receipt-that-mentions-delivery
+  kind: order
+  sender: orders@papermoon.example
+  subject: Your receipt for order PM-77
+  text: "2 books, 31.50, paid by card. Delivery is included and usually takes three days. Keep this for your records."
   category: receipt
   needs_reply: false
 - name: hotel-booking
