@@ -204,3 +204,16 @@ def test_decision_rejects_unknown_fields():
     assert Decision.model_validate(record).unsubscribe_url == URL
     with pytest.raises(ValidationError):
         Decision.model_validate({**record, "subject": "x"})
+
+
+def test_answered_senders_are_not_proposed_again():
+    sender = "news@shop.example"
+    assert propose_rules(decisions(MIN_FOR_RULE), RuleBook(), answered={sender}) == []
+    listed = decisions(
+        MIN_MARKETING, category=Category.marketing, unsubscribe=UnsubscribeKind.one_click
+    )
+    # A no to unsubscribing must not come back as a spam mark.
+    assert propose_removals(listed, answered_unsubscribe={sender}) == ([], [])
+    cold = decisions(1, category=Category.cold_email)
+    assert propose_removals(cold, answered_spam={sender}) == ([], [])
+    assert propose_removals(cold, answered_unsubscribe={sender})[1]

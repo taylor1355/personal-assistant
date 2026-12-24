@@ -6,7 +6,7 @@ verdicts but no subject or text.
 """
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -76,17 +76,21 @@ class SpamProposal:
 
 
 def propose_rules(
-    decisions: Iterable[Decision], rules: RuleBook, min_count: int = MIN_FOR_RULE
+    decisions: Iterable[Decision],
+    rules: RuleBook,
+    min_count: int = MIN_FOR_RULE,
+    answered: Collection[str] = (),
 ) -> list[RuleProposal]:
     """Senders the model always sorts the same way, most mail saved first.
 
     One different, unsure or less confident answer rules a sender out: the cost
     of a missing rule is a few tokens, and the cost of a wrong one is lost mail.
+    ``answered`` holds senders the user has already said yes or no to.
     """
     proposals = []
     for (sender, authenticated), group in _by_sender(decisions).items():
-        if not authenticated:
-            continue  # no rule would match this mail
+        if not authenticated or sender in answered:
+            continue  # no rule matches forged mail, and an answer stands
         by_model = [d for d in group if d.verdict.source is Source.model]
         if len(by_model) < min_count or rules.category_for(sender) is not None:
             continue
@@ -105,14 +109,18 @@ def propose_rules(
 
 
 def propose_removals(
-    decisions: Iterable[Decision], min_marketing: int = MIN_MARKETING
+    decisions: Iterable[Decision],
+    min_marketing: int = MIN_MARKETING,
+    answered_unsubscribe: Collection[str] = (),
+    answered_spam: Collection[str] = (),
 ) -> tuple[list[UnsubscribeProposal], list[SpamProposal]]:
     """What to do about unwanted senders, each in at most one of the two lists.
 
     Unsubscribing tells the sender that the address is live, so it is only for
     mail that Gmail tied to its sender and that offers a way out. Everything
     else unwanted can only be marked as spam, and only when that sender has
-    sent nothing else.
+    sent nothing else. Senders the user already answered about are left out of
+    that list, and an answered unsubscribe never turns into a spam mark.
     """
     unsubscribes: list[UnsubscribeProposal] = []
     spam: list[SpamProposal] = []
@@ -122,11 +130,11 @@ def propose_removals(
         if not unwanted or (len(unwanted) < min_marketing and not cold):
             continue
         listed = _latest_unsubscribe(unwanted) if authenticated else None
-        if listed is not None:
+        if listed is not None and sender not in answered_unsubscribe:
             unsubscribes.append(
                 UnsubscribeProposal(sender=sender, seen=len(unwanted), url=listed.unsubscribe_url)
             )
-        elif len(unwanted) == len(group):
+        elif listed is None and sender not in answered_spam and len(unwanted) == len(group):
             spam.append(SpamProposal(sender, tuple(d.message_id for d in unwanted)))
     unsubscribes.sort(key=lambda p: (-p.seen, p.sender))
     spam.sort(key=lambda p: (-len(p.message_ids), p.sender))
