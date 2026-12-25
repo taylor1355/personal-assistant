@@ -1,0 +1,500 @@
+[
+ {
+  "type": "function",
+  "function": {
+   "name": "vault_read",
+   "description": "Read a UTF-8 file from the Obsidian vault. `path` is relative to the vault\nroot, e.g. '01 - Journals/2026 Entries.md'. Read-only; traversal-guarded.",
+   "parameters": {
+    "properties": {
+     "path": {
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "vault_readArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "vault_list",
+   "description": "List files and folders one level under a vault subdirectory (read-only).\n`subdir` is relative to the vault root; use '.' for the top level.",
+   "parameters": {
+    "properties": {
+     "subdir": {
+      "default": ".",
+      "title": "Subdir",
+      "type": "string"
+     }
+    },
+    "title": "vault_listArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "linear_board",
+   "description": "Linear board overview: issues grouped by state (In Progress / Todo / Backlog / ...).",
+   "parameters": {
+    "properties": {},
+    "title": "linear_boardArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "linear_todo",
+   "description": "All Todo-state Linear issues, sorted by priority.",
+   "parameters": {
+    "properties": {},
+    "title": "linear_todoArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "linear_next",
+   "description": "The single highest-priority unblocked Linear issue to work on next.",
+   "parameters": {
+    "properties": {},
+    "title": "linear_nextArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "linear_issue",
+   "description": "Full details of one Linear issue, e.g. identifier='PA-12'.",
+   "parameters": {
+    "properties": {
+     "identifier": {
+      "title": "Identifier",
+      "type": "string"
+     }
+    },
+    "required": [
+     "identifier"
+    ],
+    "title": "linear_issueArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "linear_search",
+   "description": "Search Linear issues by free-text query.",
+   "parameters": {
+    "properties": {
+     "query": {
+      "title": "Query",
+      "type": "string"
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "title": "linear_searchArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "linear_personal",
+   "description": "Taylor's PERSONAL life-tasks — the Linear 'Personal' project, grouped by\nstate (Backlog / Todo / In Progress / ...). This is the source for the daily\npersonal briefing. Excludes assistant/dev issues, which live outside this\nproject and get their own dev briefing.",
+   "parameters": {
+    "properties": {},
+    "title": "linear_personalArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "linear_create",
+   "description": "Create a Linear issue. priority: 1=Urgent .. 4=Low (0=None). labels/state by name.",
+   "parameters": {
+    "properties": {
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+     },
+     "priority": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Priority"
+     },
+     "labels": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Labels"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "State"
+     }
+    },
+    "required": [
+     "title"
+    ],
+    "title": "linear_createArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "linear_comment",
+   "description": "Add a comment to a Linear issue.",
+   "parameters": {
+    "properties": {
+     "identifier": {
+      "title": "Identifier",
+      "type": "string"
+     },
+     "body": {
+      "title": "Body",
+      "type": "string"
+     }
+    },
+    "required": [
+     "identifier",
+     "body"
+    ],
+    "title": "linear_commentArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "linear_set_state",
+   "description": "Move one or more issues to a state (e.g. 'Todo', 'In Progress', 'Backlog').",
+   "parameters": {
+    "properties": {
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "identifiers": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Identifiers",
+      "type": "array"
+     }
+    },
+    "required": [
+     "state",
+     "identifiers"
+    ],
+    "title": "linear_set_stateArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "linear_set_priority",
+   "description": "Set priority (1=Urgent .. 4=Low, 0=None) on one or more issues.",
+   "parameters": {
+    "properties": {
+     "priority": {
+      "title": "Priority",
+      "type": "integer"
+     },
+     "identifiers": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Identifiers",
+      "type": "array"
+     }
+    },
+    "required": [
+     "priority",
+     "identifiers"
+    ],
+    "title": "linear_set_priorityArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "linear_link",
+   "description": "Record that `blocker` blocks `blocked` (both Linear issue identifiers).",
+   "parameters": {
+    "properties": {
+     "blocker": {
+      "title": "Blocker",
+      "type": "string"
+     },
+     "blocked": {
+      "title": "Blocked",
+      "type": "string"
+     }
+    },
+    "required": [
+     "blocker",
+     "blocked"
+    ],
+    "title": "linear_linkArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "memory_world_map",
+   "description": "Authoritative map of the vault's folder taxonomy (PA-102 substrate).\n\nReturns the folder list as JSON: exact paths, normalized lookup names,\nnote counts. USE THIS to resolve folder paths — never guess a numbered\nfolder like '06 - Learning' again; the map is the source of truth.",
+   "parameters": {
+    "properties": {},
+    "title": "memory_world_mapArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "memory_continuity",
+   "description": "Day-to-day continuity from the memory substrate (PA-102): what got\ndone and what changed over the last `days` days. Read this for\n\"yesterday, what got done\" instead of re-deriving it. Pass `project`\nto see only that Linear project's completions (e.g. \"Personal\" for the\ndaily briefing, which is personal-only; \"Dev\" for the dev briefing).",
+   "parameters": {
+    "properties": {
+     "days": {
+      "default": 2,
+      "title": "Days",
+      "type": "integer"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Project"
+     }
+    },
+    "title": "memory_continuityArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "memory_refresh",
+   "description": "Refresh the memory substrate (PA-102): rebuild the vault world-map,\nsnapshot Linear issue states, detect completions, append a continuity\nentry. Safe to run on every wake — completions surface exactly once.\nCall this before composing a briefing/review when the substrate may be\nstale.",
+   "parameters": {
+    "properties": {},
+    "title": "memory_refreshArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "today",
+   "description": "Today's local date and weekday, e.g. '2026-06-22 (Monday)'. Use this to\ndate briefings and reason about 'today'/'this week' — never guess the date.",
+   "parameters": {
+    "properties": {},
+    "title": "todayArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "calendar_read",
+   "description": "Upcoming Google Calendar events for the next `days` days (default 1 =\nnext 24h), time-ordered and read-only. Use it to ground the briefing and\nreason about what's coming up. Returns a clear message if calendar isn't\nconfigured; never writes — calendar changes go through `propose`.",
+   "parameters": {
+    "properties": {
+     "days": {
+      "default": 1,
+      "title": "Days",
+      "type": "integer"
+     }
+    },
+    "title": "calendar_readArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "dev_prs",
+   "description": "Attention-ordered scan of open PRs across Taylor's active dev repos\n(PA_DEV_REPOS). Groups by what needs a human: merge conflicts, failing CI,\nchanges-requested, looks-merge-ready (with a verify-the-review-round\ncaveat), awaiting review, drafts. Read-only via the GitHub CLI; degrades to\na clear message when gh or the config is absent. Use it for the dev\nbriefing and whenever Taylor asks 'what needs me?' about dev work.",
+   "parameters": {
+    "properties": {},
+    "title": "dev_prsArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "assistant_write",
+   "description": "Write a UTF-8 file under the assistant-owned vault area ('00 - Assistant/...').\nFor briefings, digests, and assistant notes. `path` is relative to the vault\nroot and MUST be inside '00 - Assistant/'. Refuses anything outside it — user\ncontent is mutated only through proposals, never written directly. In\nparticular it cannot reach the proposal queue ('00 - Proposals/'), so it\ncannot forge or approve a proposal.",
+   "parameters": {
+    "properties": {
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "content": {
+      "title": "Content",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "content"
+    ],
+    "title": "assistant_writeArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "propose",
+   "description": "Queue a proposed change to user state for the user to approve.\n\nThis is the ONLY way to change user state. It does NOT apply the change —\nit writes a pending proposal (to '00 - Proposals/') the user reviews and\napproves in Obsidian; a separate privileged step applies approved ones.\nEmit ONE change per call (one todo, one event); split unrelated changes\ninto separate proposals so each can be approved independently.\n\naction: one of vault_edit, vault_create, vault_move, vault_delete,\n    calendar_create, calendar_update, calendar_delete, email_draft,\n    email_label, email_archive.\ntarget: what the change acts on — a vault path relative to the vault root\n    for vault_*, a calendar event id for calendar_*, a Gmail id for email_*.\n    For vault_move this is the SOURCE path (file or folder).\nintent: one human sentence — what changes if the user approves.\nreasoning: why now. Quote the evidence (the journal line, the event) that\n    triggered this; use [[wiki-links]] for vault sources.\nchange: the exact change — full file content (vault_create, or vault_edit\n    with mode='replace'), or the API payload (calendar_*/email_*). For\n    vault_move/vault_delete, a one-line note of what moves/goes. Never\n    describe a content change vaguely. (vault_edit mode='diff' is not yet\n    applied — use mode='replace' with the full new file content.)\nslug: kebab-case, <=40 chars, summarizing the change (e.g.\n    'check-off-gym-todo').\nmode: for vault_edit only — use 'replace' (full new content). Omit otherwise.\ndestination: for vault_move only — the destination vault path (where target\n    lands). Omit for every other action.\nnotes: optional — ambiguity, alternatives considered, or follow-ups.",
+   "parameters": {
+    "properties": {
+     "action": {
+      "title": "Action",
+      "type": "string"
+     },
+     "target": {
+      "title": "Target",
+      "type": "string"
+     },
+     "intent": {
+      "title": "Intent",
+      "type": "string"
+     },
+     "reasoning": {
+      "title": "Reasoning",
+      "type": "string"
+     },
+     "change": {
+      "title": "Change",
+      "type": "string"
+     },
+     "slug": {
+      "title": "Slug",
+      "type": "string"
+     },
+     "mode": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Mode"
+     },
+     "destination": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Destination"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Notes"
+     }
+    },
+    "required": [
+     "action",
+     "target",
+     "intent",
+     "reasoning",
+     "change",
+     "slug"
+    ],
+    "title": "proposeArguments",
+    "type": "object"
+   }
+  }
+ }
+]

@@ -35,7 +35,8 @@ _CHOICES = tuple(Category)
 _ANSWER = re.compile(rf"([1-{len(_CHOICES)}])([1-{len(_CHOICES)}])?([rd]*)")
 _HELP = (
     "  ".join(f"{n} {category.value}" for n, category in enumerate(_CHOICES, start=1))
-    + "\nTwo numbers if both fit, the better one first. Add r if someone waits for your reply,"
+    + "\nA receipt records an order, payment or booking. News of a delivery is a notification."
+    "\nTwo numbers if both fit, the better one first. Add r if someone waits for your reply,"
     "\nd if you have to do something else about it. Examples: 4   46   1r   6d"
     "\nEnter alone passes, q stops. You can go on later."
 )

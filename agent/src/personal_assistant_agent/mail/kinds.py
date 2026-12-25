@@ -1,8 +1,9 @@
 """Finer kinds of mail, to see which ones the made-up test leaves out.
 
-The sorter's categories are too coarse for that: "receipt" covers an order, a
-bill and a parcel, and a test can get one of them right and the next one wrong.
-So the survey asks the model on this PC a second question about each message.
+The sorter's categories are too coarse for that: "notification" covers a
+parcel, a sign-in and a build, and a test can get one of them right and the next
+one wrong. So the survey asks the model on this PC a second question about each
+message.
 
 Counts of these kinds are printed. So no kind names a subject that a person may
 want to keep to themselves, such as health, money trouble, faith or a job

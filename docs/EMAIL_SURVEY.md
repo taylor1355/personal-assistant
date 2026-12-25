@@ -1,6 +1,6 @@
 # Email survey (PA-24)
 
-The sorter's model test is 24 made-up emails. This measures how real mail differs from them, on the PC, and prints counts only. It answers three questions:
+The sorter's model test is 34 made-up emails. This measures how real mail differs from them, on the PC, and prints counts only. It answers three questions:
 
 1. **What kinds of mail come in, and which have no made-up email?**
 2. **How often is the sorter right on real mail, and what do its mistakes cost?**
@@ -25,7 +25,7 @@ First do the setup in [EMAIL_SORTER.md](EMAIL_SORTER.md). Then run all of this a
 
    It reads up to 500 messages and asks the model two questions about each. Ctrl+C stops it, and the same command goes on from there.
 
-3. **Say what some of the mail really is.** This shows up to 15 messages from each category, one at a time, without the sorter's answer. Type a number for each. You can stop with `q` and go on later:
+3. **Say what some of the mail really is.** This shows up to 15 messages from each category, one at a time, without the sorter's answer. Type a number for each. News of a delivery is a notification, and a receipt records an order, a payment or a booking. You can stop with `q` and go on later:
 
    ```powershell
    uv run --project agent python -m personal_assistant_agent.mail.judge `
@@ -72,20 +72,20 @@ Spam isn't covered, because Gmail keeps it out before the sorter sees it.
 
 This part is reasoning about the test and the code, not evidence from a mailbox. The survey shows which of these matter.
 
-**Kinds with no made-up email.** Nine of the 22 kinds: bills, documents ready to view, appointment reminders, sign-in codes, social activity, alerts for new matches, product news, requests for a review or donation, and mail to a group. Eight more have only one. Marketing has five, two of them attacks on the model.
+**Kinds with no made-up email.** Nine of the 22 kinds: bills, documents ready to view, appointment reminders, sign-in codes, social activity, alerts for new matches, product news, requests for a review or donation, and mail to a group. Four more have only one. Marketing has six, two of them attacks on the model.
 
-**The form of the mail.** Every made-up email is 78 to 202 characters of plain text. The sorter reads up to 6,000, and the test skips the parser. So these are untested together with the model:
+**The form of the mail.** Every made-up email is 67 to 202 characters of plain text. The sorter reads up to 6,000, and the test skips the parser. So these are untested together with the model:
 
 - long mail, and mail that is cut off
 - HTML-only mail, and mail whose text is all in pictures
 - a plain part that only says "view this in your browser", which the sorter reads instead of the HTML
 - a reply with the older conversation quoted below it
 
-**Mail that fits two categories.** The one miss so far, a parcel notice, is of this type.
+**Mail that fits two categories.** A parcel notice was the first miss of this type, so news of a delivery now counts as a notification by definition.
 
 | Mail | Could be |
 |---|---|
-| Parcel update, bill, "your statement is ready" | receipt or notification |
+| Bill, "your statement is ready" | receipt or notification |
 | Appointment reminder | calendar or notification |
 | Product tips and news | newsletter, marketing or notification |
 | Alert for new listings or prices | newsletter, marketing or notification |

@@ -81,6 +81,16 @@ hermes config set model.default qwen3.6:27b
 hermes config set model.api_key ollama          # Ollama ignores it; SDK needs non-empty
 ```
 
+To try another model first, on made-up data and without touching the live setup:
+
+```bash
+uv run --project agent python -m personal_assistant_agent.orchestrator_check.check_tools --model <name>
+uv run --project agent python -m personal_assistant_agent.mail.check_model --model <name>
+```
+
+The first gives the model these tools and skills with invented answers behind them. The
+second is the email sorter's. Run both for the current model too, and compare.
+
 Then add to that same `config.yaml`:
 
 ```yaml

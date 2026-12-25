@@ -62,7 +62,7 @@ def test_main_reports_on_a_local_model(
     assert check_model.main(["--model", "m"]) == 0
     out = capsys.readouterr().out
     assert "m runs on this PC" in out
-    assert "not in the format: 24" in out
+    assert f"not in the format: {len(check_model.load_samples())}" in out
 
 
 def test_main_stops_for_a_cloud_model(capsys: pytest.CaptureFixture[str]):
