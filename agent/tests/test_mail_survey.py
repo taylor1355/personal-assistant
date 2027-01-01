@@ -125,8 +125,11 @@ def go(
     mailbox: FakeMailbox,
     read: Callable[[MailMessage], Verdict] = read,
     model: str = MODEL,
+    has_room: Callable[[], bool] = lambda: True,
 ) -> str | None:
-    return survey.read_mail(store, plan, model, mailbox, read, kind, clock=lambda: 0.0)
+    return survey.read_mail(
+        store, plan, model, mailbox, read, kind, clock=lambda: 0.0, has_room=has_room
+    )
 
 
 # --- the plan ----------------------------------------------------------------
@@ -152,10 +155,26 @@ def test_the_sample_is_a_random_part_of_the_mail(
     assert set(plans[0].drawn) != set(plans[1].drawn)
 
 
-def test_the_first_run_asks_what_the_labels_mean(tmp_path: Path, mailbox: FakeMailbox):
-    with pytest.raises(SetupError, match=r"fill in labels\.yaml"):
-        survey.make_plan(tmp_path, mailbox, MODEL, NOW, random.Random(1))
+def test_the_first_run_reads_the_labels_by_their_names(tmp_path: Path, mailbox: FakeMailbox):
+    plan = survey.make_plan(tmp_path, mailbox, MODEL, NOW, random.Random(1))
+    assert plan.labels == {"L1": Category.newsletter, "L2": Category.receipt}
     assert (tmp_path / LABELS_FILE).exists()
+
+
+def test_goes_on_without_labels_that_say_something(
+    tmp_path: Path, store: SurveyStore, mailbox: FakeMailbox
+):
+    mailbox.labels = lambda: {"secret-label": "L3"}  # type: ignore[method-assign]
+    plan = survey.make_plan(tmp_path, mailbox, MODEL, NOW, random.Random(1))
+    go(store, plan, mailbox)
+    printed = survey_report.survey_lines(store, plan, MODEL)
+    assert "your current service: none of its labels says what it stands for" in printed
+
+
+def test_stops_reading_when_the_pc_is_busy(store: SurveyStore, plan: Plan, mailbox: FakeMailbox):
+    answers = iter([True, True, False])
+    assert go(store, plan, mailbox, has_room=lambda: next(answers)) is None
+    assert len(mailbox.fetched) == 2
 
 
 def test_an_empty_mailbox_stops(data: Path):

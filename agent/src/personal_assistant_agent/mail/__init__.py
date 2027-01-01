@@ -17,6 +17,8 @@ only read. Nothing here can change the mailbox. See docs/EMAIL_SORTER.md.
 - ``survey``: what real mail is like beside that test, as counts; it uses
   ``kinds``, ``shape``, ``survey_store`` and ``survey_report``, and is described
   in docs/EMAIL_SURVEY.md
+- ``scheduled``: the sorter, the comparison and the survey, unattended; it asks
+  ``room`` whether the PC is free, and writes the counts to files
 - ``judge``: the user says what some of that mail really is. The only part that
   shows mail, in the user's own window
 """

@@ -8,35 +8,29 @@ The sorter's model test is 34 made-up emails. This measures how real mail differ
 
 ## Run it
 
-First do the setup in [EMAIL_SORTER.md](EMAIL_SORTER.md). Then run all of this as `mail-sorter`, not through an assistant session. Run it in the `personal-assistant` folder, while nothing else needs the graphics card.
+Nothing to do: after the setup in [EMAIL_SORTER.md](EMAIL_SORTER.md), the scheduled runs read up to 500 messages and ask the model two questions about each. The counts so far are in `results\survey.txt` in the data folder. That file is made to be shared.
 
-1. **Get the current code:**
+To run it by hand, in the repo's folder:
 
-   ```powershell
-   git pull
-   ```
+```powershell
+uv run --project agent python -m personal_assistant_agent.mail.survey `
+  --data "$env:LOCALAPPDATA\mail" --model qwen3.8:27b
+```
 
-2. **Survey the mail.** The first time, it may only write your label names to `labels.yaml` in the data folder and stop. Fill that in as [the comparison](EMAIL_SORTER.md#compare-it-with-your-current-sorter) describes, then run it again:
+Ctrl+C stops it, and the same command goes on from there. It takes your current service's categories from the label names, as [the comparison](EMAIL_SORTER.md#compare-it-with-your-current-sorter) describes, and fixes them when it starts.
 
-   ```powershell
-   uv run --project agent python -m personal_assistant_agent.mail.survey `
-     --data "$env:LOCALAPPDATA\mail" --model qwen3.8:27b
-   ```
+## Grade it, if you want real error rates
 
-   It reads up to 500 messages and asks the model two questions about each. Ctrl+C stops it, and the same command goes on from there.
+The gaps in the test show without this. What it adds is how often the sorter is wrong on real mail. It shows up to 15 messages from each category, one at a time, without the sorter's answer, and you type a number for each. News of a delivery is a notification, and a receipt records an order, a payment or a booking. You can stop with `q` and go on later:
 
-3. **Say what some of the mail really is.** This shows up to 15 messages from each category, one at a time, without the sorter's answer. Type a number for each. News of a delivery is a notification, and a receipt records an order, a payment or a booking. You can stop with `q` and go on later:
+```powershell
+uv run --project agent python -m personal_assistant_agent.mail.judge `
+  --data "$env:LOCALAPPDATA\mail"
+```
 
-   ```powershell
-   uv run --project agent python -m personal_assistant_agent.mail.judge `
-     --data "$env:LOCALAPPDATA\mail"
-   ```
+**This window shows mail, so don't copy anything from it.** The next counts include your answers.
 
-   **This window shows mail, so don't copy anything from it.** Close it when you're done.
-
-4. **Get the counts.** Open a new PowerShell window in the same folder and run the command from step 2 again. It reads nothing more and prints the result. That output is made to be shared.
-
-To grade another model on the same mail, run step 2 with its name. Your answers from step 3 count for it too. To start over with other mail, delete `survey.sqlite` from the data folder.
+To grade another model on the same mail, run the survey by hand with its name. Your answers count for it too. To start over with other mail, delete `survey.sqlite` from the data folder.
 
 ## What it reads, keeps and prints
 

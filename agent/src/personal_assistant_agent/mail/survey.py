@@ -29,7 +29,7 @@ from personal_assistant_agent.mail.message import MailMessage, parse_message
 from personal_assistant_agent.mail.rules import Category, Verdict
 from personal_assistant_agent.mail.run import SIGN_IN_FILE, SetupError, check_data_folder
 from personal_assistant_agent.mail.shape import shape_of
-from personal_assistant_agent.mail.side_by_side import LABELS_FILE, load_labels, write_labels
+from personal_assistant_agent.mail.side_by_side import LABELS_FILE, label_meanings
 from personal_assistant_agent.mail.survey_report import survey_lines
 from personal_assistant_agent.mail.survey_store import SURVEY_FILE, Plan, Reading, SurveyStore
 
@@ -50,12 +50,9 @@ def make_plan(
 ) -> Plan:
     """Choose the mail to look at, from ids and labels alone."""
     ids = gmail.labels()
-    if not (data / LABELS_FILE).exists():
-        write_labels(data / LABELS_FILE, ids)
-        raise SetupError(f"fill in {LABELS_FILE} in the data folder, then run this again")
     labels = {
         ids[name]: meaning
-        for name, meaning in load_labels(data / LABELS_FILE).items()
+        for name, meaning in label_meanings(data / LABELS_FILE, ids).items()
         if isinstance(meaning, Category) and name in ids
     }
     after = now - WINDOW
@@ -89,11 +86,12 @@ def read_mail(
     kind: Callable[[MailMessage], Kind | None],
     clock: Callable[[], float] = time.perf_counter,
     progress: Callable[[str], None] = lambda line: None,
+    has_room: Callable[[], bool] = lambda: True,
 ) -> str | None:
-    """Read what this model hasn't read yet. Returns why it stopped early, if it did.
+    """Read what this model hasn't read yet. Returns what went wrong, if anything did.
 
     The drawn mail comes first and in random order, so a run that is cut short
-    has still read a random sample.
+    has still read a random sample. It stops when the PC has no more room.
     """
     left = _unread(store, plan, model)
     problem: str | None = None
@@ -101,6 +99,8 @@ def read_mail(
     for done, message_id in enumerate(left):
         if done % _PROGRESS_EVERY == 0:
             progress(f"{len(left) - done} messages left to read")
+        if not has_room():
+            return problem
         try:
             raw, label_ids = gmail.raw_and_labels(message_id)
             message = parse_message(message_id, raw)
@@ -147,21 +147,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         check_data_folder(args.data)
-        gmail = Gmail(args.data / SIGN_IN_FILE)
-        with SurveyStore(args.data / SURVEY_FILE) as store:
-            plan = store.plan()
-            if plan is None:
-                LocalModel(args.model).check_local()
-                now = datetime.now(UTC)
-                plan = make_plan(args.data, gmail, args.model, now, random.SystemRandom())
-                store.save_plan(plan)
-            problem = _read_rest(store, plan, args.model, gmail)
-            left = len(_unread(store, plan, args.model))
-            print("\n".join(survey_lines(store, plan, args.model)))
-            if left:
-                print(f"not read yet: {left}. The same command goes on with them.")
-            if problem:
-                print(f"problem: {problem}")
+        lines = survey_once(
+            args.data, args.model, progress=lambda line: print(line, file=sys.stderr)
+        )
+        print("\n".join(lines))
     except (SetupError, GmailError, LocalModelError) as exc:
         print(f"stopped: {exc}", file=sys.stderr)
         return 1
@@ -171,7 +160,37 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-def _read_rest(store: SurveyStore, plan: Plan, name: str, gmail: Gmail) -> str | None:
+def survey_once(
+    data: Path,
+    name: str,
+    progress: Callable[[str], None] = lambda line: None,
+    has_room: Callable[[], bool] = lambda: True,
+) -> list[str]:
+    """Plan the survey or go on with it. Returns the counts so far, one per line."""
+    gmail = Gmail(data / SIGN_IN_FILE)
+    with SurveyStore(data / SURVEY_FILE) as store:
+        plan = store.plan()
+        if plan is None:
+            LocalModel(name).check_local()
+            plan = make_plan(data, gmail, name, datetime.now(UTC), random.SystemRandom())
+            store.save_plan(plan)
+        problem = _read_rest(store, plan, name, gmail, progress, has_room)
+        left = len(_unread(store, plan, name))
+        return [
+            *survey_lines(store, plan, name),
+            *([f"not read yet: {left}. The same command goes on with them."] if left else []),
+            *([f"problem: {problem}"] if problem else []),
+        ]
+
+
+def _read_rest(
+    store: SurveyStore,
+    plan: Plan,
+    name: str,
+    gmail: Gmail,
+    progress: Callable[[str], None],
+    has_room: Callable[[], bool],
+) -> str | None:
     if not _unread(store, plan, name):
         return None  # only the counts are wanted, and they need neither Gmail nor the model
     model = LocalModel(name)
@@ -183,7 +202,8 @@ def _read_rest(store: SurveyStore, plan: Plan, name: str, gmail: Gmail) -> str |
         gmail,
         read=model.read,
         kind=lambda message: ask_kind(model, message),
-        progress=lambda line: print(line, file=sys.stderr),
+        progress=progress,
+        has_room=has_room,
     )
 
 

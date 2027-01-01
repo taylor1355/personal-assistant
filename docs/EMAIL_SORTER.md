@@ -1,53 +1,63 @@
 # Email sorter (PA-24)
 
-Sorts mail on the PC with approved rules and a local model. So far it only reads: it can't label, archive, send or delete anything, and nothing runs it by itself.
+Sorts mail on the PC with approved rules and a local model. It runs every three hours and only reads: it can't label, archive, send or delete anything.
 
 ## What it keeps and what it shows
 
 | Where | What |
 |---|---|
-| The data folder on the PC | The read-only Gmail sign-in, the approved rules (`rules.yaml`), and a record of decisions: message id, sender, category and unsubscribe link, for 100 days, plus the ids of mail still to sort. The comparison adds your label names (`labels.yaml`) and a list of disagreements, and the survey adds its own record (`survey.sqlite`). Never a subject or any text |
-| Its output | Counts only |
+| `%LOCALAPPDATA%\mail`, the data folder | The Google client and the read-only Gmail sign-in, the approved rules (`rules.yaml`), and a record of decisions: message id, sender, category and unsubscribe link, for 100 days, plus the ids of mail still to sort. The comparison adds your label names (`labels.yaml`) and a list of disagreements, and the survey adds its own record (`survey.sqlite`). Never a subject or any text |
+| `results` in that folder, and the output of a run by hand | Counts only |
 | Google | Requests to read mail |
 | Anywhere else | Nothing |
 
-Whoever can open the data folder can read all the mail. So the sorter gets a Windows account of its own. That keeps the folder closed to every assistant session that runs as you, whichever project it's for.
+## Who can read the mail
+
+The sorter runs in your own Windows account, so an assistant session there can start it and read its results. Sessions may read your mail. They must not open `client_secret.json` or `gmail_sign_in.json`, and must not repeat passwords, codes or reset links that stand in a mail.
+
+**That is a rule, not a lock.** Every program in your account can open the sign-in, and whoever holds it can read all your mail from anywhere until you withdraw it. Mail also carries sign-in codes and reset links, so it can open other accounts. A Windows account just for the sorter would have kept sessions out for good, but then every run would be yours to start.
+
+To back the rule up, add these lines to `permissions.deny` in `.claude\settings.json` in your Windows user folder. They stop Claude Code's own file tools in every project, though not every command a session could run:
+
+```json
+"Read(~/AppData/Local/mail/client_secret.json)",
+"Read(~/AppData/Local/mail/gmail_sign_in.json)"
+```
 
 ## Setup
 
-Do this yourself, not through an assistant session. Your part is the Windows account, a Google client and the sign-in. A script does the rest. It takes one sitting, and nothing in Gmail changes.
+An assistant session can run this, from the checkout that the live assistant uses. It needs no administrator:
 
-1. **Make the account.** Open Settings > Accounts > Other users > Add account. Choose "I don't have this person's sign-in information", then "Add a user without a Microsoft account". Name it `mail-sorter`. Leave it a standard user, and give it a password that you don't save where sessions can read it.
-2. **Check that Ollama is running,** then switch to the new account with Start > your picture > Switch user, or lock the screen and pick it there. Don't sign out: Ollama runs in your account, and [signing out closes it](https://support.microsoft.com/accounts-billing/security/user-account-access-in-windows), while switching leaves it running.
-3. **As `mail-sorter`, start the script.** In an ordinary PowerShell window, not as administrator:
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup_email_sorter.ps1
+```
 
-   ```powershell
-   cd $env:USERPROFILE
-   git clone https://github.com/taylor1355/personal-assistant.git
-   cd personal-assistant
-   powershell -ExecutionPolicy Bypass -File scripts\setup_email_sorter.ps1
-   ```
+Your part is in the browser, at the PC or over remote desktop:
 
-   If it says that `git` isn't found, install Git for Windows for all users and open PowerShell again.
+1. **Google client:** Google's [Personal mode](https://support.google.com/cloud/answer/15544987) opens. Sign in to the account whose mail you want sorted, create a new project, choose "Desktop app", read and accept the terms, and press "Download JSON" before you close the window. The project is the sorter's own, not the calendar's. Only your account can use it, and its sign-in doesn't end after 7 days as it does in a project in "Testing".
+2. **Sign-in:** Google should ask only to view your email.
+3. **Gmail API:** if its page opens, press "Enable".
 
-4. **Do the parts it asks you for:**
-   - **Google client:** it opens Google's [Personal mode](https://support.google.com/cloud/answer/15544987). Sign in only to the account whose mail you want sorted, create a new project, choose "Desktop app", read and accept the terms, and press "Download JSON" before you close the window. The script finds the file. The project is the sorter's own, not the calendar's. Only your account can use it, and its sign-in doesn't end after 7 days as it does in a project in "Testing".
-   - **Gmail API:** it opens the page in that project. Press "Enable".
-   - **Sign-in:** Google should ask only to view your email. Afterwards, sign out of Google in that browser. The sorter doesn't need it, and a browser session could do far more than read mail.
-   - **First run:** close games and Godot runs, then press Enter. It sorts up to 50 messages from the last two days. The output is counts only, so it's safe to share. If "from a sender Gmail confirmed" is close to zero, see Limits.
-5. **Back in your own account, check the lock.** This should say that access is denied:
+The script waits half an hour for each, finds the file in Downloads, sets up a scheduled task and shows the first counts. If it stops, it says why, and the same command goes on from there. It uses `qwen3.8:27b`; `-Model` picks another that Ollama has. If the sign-in stops working, add `-SignInAgain`. After moving the repo, add `-ScheduleOnly`.
 
-   ```powershell
-   dir C:\Users\mail-sorter\AppData\Local\mail
-   ```
+If "from a sender Gmail confirmed" is close to zero in the counts, see Limits.
 
-If the script stops, it says why, and the same command goes on from there. Once everything is set up, that command only sorts new mail. It uses `qwen3.8:27b`. For another model that Ollama has, add `-Model` and its name. If the Gmail sign-in stops working, add `-SignInAgain`.
+**To stop it,** run the script with `-Stop`. To undo it all, also remove the app under "Third-party apps & services" in your Google account, delete its Google project, and delete the data folder.
 
-Run every other command on this page as `mail-sorter` in the `personal-assistant` folder. If PowerShell doesn't find `uv`, open a new window.
+## Each run
 
-If your account is an administrator and you open `mail-sorter`'s folder in File Explorer, Windows offers "Continue". Don't press it: [it gives your account lasting access](https://support.microsoft.com/kb/950934), and every session in it too. For the same reason, don't run assistant sessions as administrator.
+The task `PA-EmailSorter` starts at 2:15 and every three hours after that. It sorts new mail, compares with the labels in Gmail, and goes on with the [survey](EMAIL_SURVEY.md) until that is complete. Each part replaces one file in `results`: `sorter.txt`, `comparison.txt` and `survey.txt`.
 
-To undo it all, remove the app under "Third-party apps & services" in your Google account, delete its Google project, then remove the Windows account.
+It gives way to everything else. Before every email it checks that the graphics card and Windows have memory to spare, and otherwise leaves the mail for a later run and says so. At the end it unloads the model.
+
+It runs whatever is on the checkout's current commit, so a merge reaches it with the next update of that checkout.
+
+To run a part by hand, in the repo's folder:
+
+```powershell
+uv run --project agent python -m personal_assistant_agent.mail.run `
+  --data "$env:LOCALAPPDATA\mail" --model qwen3.8:27b
+```
 
 ## Rules
 
@@ -57,22 +67,22 @@ To undo it all, remove the app under "Third-party apps & services" in your Googl
 - sender: news@shop.example
   category: marketing
 - domain: parcels.example
-  category: receipt
+  category: notification
 ```
 
 A rule only matches mail that Gmail tied to that sender.
 
 ## Compare it with your current sorter
 
-While another service still labels your mail, this counts how often the two agree. Run it as `mail-sorter` too:
+While another service still labels your mail, this counts how often the two agree. Every scheduled run does it. By hand:
 
 ```powershell
 uv run --project agent python -m personal_assistant_agent.mail.side_by_side `
   --data "$env:LOCALAPPDATA\mail"
 ```
 
-1. The first run writes your label names to `labels.yaml` in the data folder, and stops. Beside each label the other service uses, put the category it stands for, or `needs_reply`. Labels whose name already says it are filled in, so check that those are the service's and not your own. `personal` and `other` are never filled in for you. Leave the rest as `null`.
-2. Later runs print the counts, which are safe to share, and write `disagreements.txt` to the data folder. It names senders and links to each message, so that you can judge who was right. Don't share that one.
+- **Labels:** the first run writes your label names to `labels.yaml` in the data folder, with what each stands for where its name says it, like "Newsletter" or "To Reply". The output lists the categories it found that way. Correct the file only if one is missing, or if a label of your own has such a name. `personal` and `other` are never filled in.
+- **Results:** the counts are safe to share. `disagreements.txt` in the data folder names senders and links to each message, so that you can judge who was right. Don't share that one.
 
 A label for mail that needs a reply usually goes away once you've answered, so that count only covers mail still waiting. Mail that the sorter was unsure about is counted apart there.
 
@@ -82,6 +92,6 @@ A label for mail that needs a reply usually goes away once you've answered, so t
 
 ## Limits
 
-- The sorter's account protects the sign-in and the record, not the text on its way to the model. Ollama normally runs in your account. A session that runs as you could turn on Ollama's debug log, or put another program on its port, and see the mail that is sorted from then on. Nothing does this by accident, but it's a gap. Closing it means running Ollama in an account of its own (PA-148).
-- The run doesn't check whether the PC is busy yet. The shared compute pool (PA-147) will do that, so run it by hand until then.
+- The check for free memory is only a look at the moment. The shared compute pool (PA-147) will replace it, so that the sorter and Folkways' test runs know of each other.
+- The task runs only while you are signed in to Windows. A locked screen is fine.
 - If the output says that Gmail confirmed almost no senders, Gmail's headers differ from what `mail/message.py` expects. Rules and unsubscribes then stay off, which is the safe side.

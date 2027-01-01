@@ -56,7 +56,7 @@ def guess(label: str) -> Meaning:
 
 
 def write_labels(path: Path, labels: Iterable[str]) -> None:
-    """A file for the user to fill in. Label names are private, so none is printed."""
+    """A file the user can correct. Label names are private, so none is printed."""
     meanings = {name: guess(name) for name in sorted(labels)}
     text = yaml.safe_dump(
         {n: m.value if isinstance(m, Category) else m for n, m in meanings.items()},
@@ -77,9 +77,14 @@ def load_labels(path: Path) -> dict[str, Meaning]:
     except (OSError, UnicodeDecodeError, yaml.YAMLError, ValidationError):
         # The original error would quote the labels.
         raise SetupError(f"{path.name} isn't a valid list of labels") from None
-    if not any(meanings.values()):
-        raise SetupError(f"{path.name} doesn't say yet what any label stands for")
     return meanings
+
+
+def label_meanings(path: Path, labels: Iterable[str]) -> dict[str, Meaning]:
+    """What each label stands for: by its name, until the user corrects the file."""
+    if not path.exists():
+        write_labels(path, labels)
+    return load_labels(path)
 
 
 def compare_once(data: Path, gmail: Gmail) -> list[str]:
@@ -92,10 +97,9 @@ def compare_once(data: Path, gmail: Gmail) -> list[str]:
         raise SetupError("the sorter hasn't sorted any mail yet")
 
     ids = gmail.labels()
-    if not (data / LABELS_FILE).exists():
-        write_labels(data / LABELS_FILE, ids)
-        raise SetupError(f"fill in {LABELS_FILE} in the data folder, then run this again")
-    meanings = {name: m for name, m in load_labels(data / LABELS_FILE).items() if m}
+    meanings = {n: m for n, m in label_meanings(data / LABELS_FILE, ids).items() if m}
+    if not meanings:
+        raise SetupError(f"{LABELS_FILE} doesn't say yet what any label stands for")
 
     found: dict[str, set[Category]] = {}
     to_reply: set[str] = set()
@@ -122,7 +126,9 @@ def compare_once(data: Path, gmail: Gmail) -> list[str]:
     _write_disagreements(data / DISAGREEMENTS_FILE, ours, theirs, missed)
 
     missing = len(meanings.keys() - ids.keys())
+    used = sorted({m.value if isinstance(m, Category) else m for m in meanings.values()})
     return [
+        f"labels stand for: {', '.join(used)}",
         *_summary(compare({m: d.verdict for m, d in ours.items()}, theirs), several),
         f"needs a reply there: {len(replies)}, of which not here: {len(missed)}, unsure: {unsure}",
         *([f"problem: {missing} labels in {LABELS_FILE} aren't in Gmail"] if missing else []),
