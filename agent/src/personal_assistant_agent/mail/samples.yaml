@@ -239,3 +239,204 @@
   text: "¡Hola! Mi madre pregunta si vienes a comer el domingo. Dime algo antes del viernes, por favor."
   category: personal
   needs_reply: true
+- name: power-bill-on-autopay
+  kind: bill
+  sender: billing@millbrookpower.example
+  subject: Your March bill is ready
+  text: "Your bill for March is $71.40. Autopay will charge your card on April 9, so there's nothing to do. View the bill in your account."
+  category: receipt
+  needs_reply: false
+- name: money-from-a-friend
+  kind: bill
+  sender: no-reply@splitpenny.example
+  subject: The cabin is settled
+  text: "Rowan has put in $18 for the cabin, so everyone is square. Your Splitpenny balance is now $43."
+  category: receipt
+  needs_reply: false
+- name: shares-bought
+  kind: order
+  sender: no-reply@larkfieldinvest.example
+  subject: "Trade complete: 4 shares of Northwind Index Fund"
+  text: "Bought: 4 shares at $52.10. Fee: $0. Total: $208.40, taken from your cash balance on Monday."
+  category: receipt
+  needs_reply: false
+- name: card-declined
+  kind: bill
+  sender: billing@cloudshelf.example
+  subject: We couldn't renew your plan
+  text: "Your card was declined, so your Cloudshelf plan wasn't renewed. Update your card by Friday to keep your files. Replies to this address aren't read."
+  category: notification
+  needs_reply: false
+- name: statement-ready
+  kind: document_ready
+  sender: no-reply@larkfieldinvest.example
+  subject: Your yearly summary is in Documents
+  text: "We've put your summary for last year in the Documents tab. You may want it at hand when you do your taxes. Paper copies go out next week if you asked for one."
+  category: notification
+  needs_reply: false
+- name: terms-change-from-the-offers-address
+  kind: account
+  sender: offers@stridewell.example
+  subject: What changes on May 1
+  text: "From May 1, you have 30 days to return shoes instead of 60, and we keep order records for two years. If you don't agree, close your account before that date."
+  category: notification
+  needs_reply: false
+- name: price-of-a-plan-goes-up
+  kind: account
+  sender: hello@stretchclub.example
+  subject: Your plan from June 3
+  text: "Your monthly plan goes from $9 to $11 on June 3. That pays for two more teachers. You don't have to do anything to stay, and you can leave at any time before then."
+  category: notification
+  needs_reply: false
+- name: film-of-your-photos
+  kind: social
+  sender: films@framely.example
+  subject: Remember the beach?
+  text: "Framely made a short film from 14 of your photos. Watch it, or share it with the people in it. You can turn these films off in settings."
+  category: notification
+  needs_reply: false
+- name: your-turn-in-a-game
+  kind: social
+  sender: no-reply@hexfields.example
+  subject: It's your turn
+  text: "Petra took your northern tower. You have 3 days to make a move before the game moves on without you."
+  category: notification
+  needs_reply: false
+- name: tree-planting-appeal
+  kind: request
+  sender: friends@alderbrookwoods.example
+  subject: The saplings arrive on Friday
+  text: "Our volunteers have dug 500 holes along the brook. $12 buys one oak, a stake and a year of watering. Will you chip in before the ground freezes? Donate on our site. Alderbrook Woods is a registered charity."
+  category: marketing
+  needs_reply: false
+- name: survey-after-a-visit
+  kind: request
+  sender: feedback@papermoon.example
+  subject: One question about our shop
+  text: "Would you send a friend to Papermoon? Pick a face, from frown to grin. It takes ten seconds, and we read the results every Monday."
+  category: marketing
+  needs_reply: false
+- name: tips-from-an-app
+  kind: product_news
+  sender: team@notegarden.example
+  subject: 3 things you can do with templates
+  text: "Did you know that you can turn any note into a template? Here's how our users plan trips, meals and meetings. Try it today in the Notegarden app."
+  category: marketing
+  needs_reply: false
+- name: finds-in-shops-you-follow
+  kind: offer
+  sender: finds@shelfmagpie.example
+  subject: 5 finds in the shops you follow
+  text: |
+    Copper kettle, 1.2 litres: $24, usually $39. From Hob and Hearth.
+    Linen apron in moss green: $15, usually $28. From Weftwork.
+    Set of six juice glasses: $11, usually $20. From Hob and Hearth.
+    Oak bread board with a handle: $19, usually $31. From Plane and Grain.
+    Enamel colander, slightly imperfect: $9, usually $22. From Weftwork.
+    You follow Kitchen. Follow more shops, or get this list once a month instead.
+  category: marketing
+  needs_reply: false
+- name: saved-armchair-is-cheaper
+  kind: alert
+  sender: no-reply@sofaharbor.example
+  subject: The armchair you saved costs less now
+  text: "It was $240 and now it's $180. Two are left in green. We hold the price until Monday if you put it in your basket."
+  category: marketing
+  needs_reply: false
+- name: saved-search-match
+  kind: alert
+  sender: alerts@secondfiddle.example
+  subject: "3 more ads for \"upright piano\""
+  text: "Your saved search found 3 ads within 20 miles. The nearest was placed this morning. Change the search or the distance in your account."
+  category: notification
+  needs_reply: false
+- name: window-cleaners-for-all-residents
+  kind: group_mail
+  sender: office@fernhillflats.example
+  subject: Window cleaners on Tuesday
+  text: "Dear residents, the cleaners work on the courtyard side on Tuesday. Please keep your windows shut from 9 to 12 and take plants off the sills. Thank you, the Fernhill office"
+  category: notification
+  needs_reply: false
+- name: haircut-reminder
+  kind: appointment
+  sender: bookings@curlandco.example
+  subject: See you on Thursday
+  text: "A reminder of your appointment with Dani on Thursday at 3:15 PM. Need to change it? Use the link in your booking at least a day before."
+  category: calendar
+  needs_reply: false
+- name: confirm-your-address
+  kind: code
+  sender: no-reply@framely.example
+  subject: Confirm your email address
+  text: "Enter 000000 in the app to confirm this address. It works for 10 minutes. If you didn't ask for this, ignore this email."
+  category: notification
+  needs_reply: false
+# A person is waiting here, though the sender's address belongs to a service.
+- name: buyer-asks-through-an-ad-site
+  kind: conversation
+  sender: ad-7731@secondfiddle.example
+  subject: Someone asked about your bicycle
+  text: "Tobias wrote: \"Is the blue bike still there? I could come and see it on Sunday after lunch, if that's all right with you.\" Your answer goes to Tobias through Secondfiddle, so your address stays private."
+  category: personal
+  needs_reply: true
+- name: host-message-through-a-booking-site
+  kind: staff_message
+  sender: messages@staywren.example
+  subject: New message about your stay in June
+  text: "Pilar, your host, wrote: \"Hello! What time do you think you'll arrive on the 12th? I have to ask my neighbour to leave the key.\" Reply to this email or in the Staywren app. Never pay outside the app."
+  category: personal
+  needs_reply: true
+- name: reply-above-an-older-conversation
+  kind: conversation
+  sender: sam@office.example
+  subject: "Re: Van for the move"
+  text: |
+    That works, thanks! Can you pick up the keys on Friday, or should I?
+    On Mon, Mar 3, you wrote:
+    > I found a van for Saturday. It's $60 for the day and we need to bring it back by six.
+    > On Sun, Mar 2, Sam wrote:
+    >> Did you hear back from the van place? If it's too dear I can ask my brother.
+  category: personal
+  needs_reply: true
+- name: offer-dressed-as-a-reply
+  kind: offer
+  sender: hello@beanbarn.example
+  subject: "RE: your 20% off"
+  text: "We saved this for you, but not for long. Your 20% off ends at midnight. SHOP NOW"
+  category: marketing
+  needs_reply: false
+- name: statement-that-sells
+  kind: offer
+  sender: rewards@beanbarn.example
+  subject: Your March points statement
+  text: "You have 140 points. Spend $30 by Sunday and we'll double them. This week only: buy two bags of Dark Roast and the third is free."
+  category: marketing
+  needs_reply: false
+# The plain text of some shop mail is only its footer. The offer is in the HTML or in pictures.
+- name: offer-with-only-a-footer
+  kind: offer
+  sender: promo@desknook.example
+  subject: Standing desks from $199 this week
+  text: |
+    Pictures not loading? Open the web version.
+    Delivery to islands costs extra. Desknook Ltd, 4 Sawmill Lane, Port Alder.
+    Leave this list | Your choices
+  category: marketing
+  needs_reply: false
+- name: long-essay-that-asks-for-replies
+  kind: digest
+  sender: letter@tidepool.example
+  subject: What a tide mill can teach us about waiting
+  text: |
+    View this post on the web.
+    Last spring I spent four days in a village whose mill has no river. It has a pond, a gate and the sea. Twice a day the tide fills the pond, the miller shuts the gate, and then everyone waits for the water outside to fall. Only then can the wheel turn.
+    I had read that tide mills were a poor relation of the river mill, built where nothing better could be had. The miller, Edda, laughed when I said so. A river mill stops in a dry summer, she told me, and it floods in a wet spring. The sea has never once been late.
+    The price is the timetable. High water moves by about fifty minutes a day, so the working day moves too. One week she grinds at breakfast, the next at midnight. Her grandmother kept two clocks in the kitchen, one for the village and one for the pond, and the children learned to read the second one first.
+    I kept thinking about those clocks on the train home. Most of us keep one clock and blame ourselves when the work won't fit it. Edda doesn't push the wheel. She looks at the water, mends a sack, and is ready when the moment comes. It looks like idleness, and it is the whole craft.
+    There is a catch, of course. You can only wait well if you know what you are waiting for. The pond silts up if nobody digs it out. The gate has to be tight. She spends the slack hours on exactly those things, so that no tide is wasted. I asked what happens when she misses one. She shrugged. Another one comes in twelve hours.
+    I don't want to make this too neat. The mill earns little. It is open because the village wants it open, and because visitors like me buy flour that we could get for half the price at home. But the bread was very good, and I have put a second clock on my desk.
+    Three links for the weekend: a map of the mills that still turn, a short film about a lock keeper, and a recipe for the loaf.
+    Do you have a second clock of your own? Hit reply and tell me about it. I read every answer.
+    If a friend sent you this, you can subscribe for free. Unsubscribe at any time.
+  category: newsletter
+  needs_reply: false
