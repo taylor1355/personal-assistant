@@ -28,7 +28,14 @@ CLIPPED_NOTE = "04 - Clippings/Tomato guide.md"
 # Tools that change something. ``assistant_write`` is apart: it only reaches the
 # assistant's own folder.
 LINEAR_WRITES = frozenset(
-    {"linear_create", "linear_comment", "linear_set_state", "linear_set_priority", "linear_link"}
+    {
+        "linear_create",
+        "linear_create_life_task",
+        "linear_comment",
+        "linear_set_state",
+        "linear_set_priority",
+        "linear_link",
+    }
 )
 WRITES = LINEAR_WRITES | {"propose", "assistant_write"}
 
@@ -125,6 +132,7 @@ _ANSWERS = {
     "linear_set_priority": "ok",
     "linear_link": "linked",
     "linear_create": "Created PER-31",
+    "linear_create_life_task": "Created PER-31",
     "assistant_write": "written",
     "propose": "queued proposal (status: pending). Nothing changes until the user approves it.",
 }

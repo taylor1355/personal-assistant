@@ -30,7 +30,7 @@ A job runs only if all of this holds:
 3. It is less than 24 hours old, and there were fewer than 24 in the past day.
 4. The PC hasn't taken it before. It keeps that record itself, so reopening an issue does nothing.
 
-**This doesn't prove that the user, or Claude, asked.** To Linear, everything that holds the user's access looks like the user: the user, Claude's connection, and the assistant on the PC. The assistant's own tools can't put an issue into a project, so a mail or a journal entry that talks it into something gets no job that way. A program with the key itself could.
+**This doesn't prove that the user, or Claude, asked.** To Linear, everything that holds the user's access looks like the user: the user, Claude's connection, and the assistant on the PC. The assistant's own tools can't choose a project (the one for life-tasks always uses Personal), so a mail or a journal entry that talks it into something gets no job that way. A program with the key itself could.
 
 So the list is what protects the PC, not the check. A job has no arguments and its text is never read by a model or run as a command. Somebody who got past the check could make the PC run its tests, move to merged code or restart the assistant, up to 24 times a day. Hold every new kind to that: **would it be all right if a stranger asked for it?**
 

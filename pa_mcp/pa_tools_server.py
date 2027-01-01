@@ -246,6 +246,20 @@ def linear_create(title: str, description: str = "", priority: int | None = None
 
 
 @mcp.tool()
+def linear_create_life_task(title: str, description: str = "", priority: int | None = None,
+                            labels: list[str] | None = None, state: str | None = None,
+                            due_date: str | None = None, estimate: int | None = None,
+                            parent: str | None = None) -> str:
+    """Create one of the user's life-tasks in the Personal project. Use this, not
+    linear_create, for anything that isn't about the assistant's own development.
+    priority: 1=Urgent .. 4=Low. due_date: YYYY-MM-DD. estimate: 1, 2, 3, 5 or 8 points.
+    parent: the issue it belongs under, e.g. 'PA-54'. state defaults to Todo."""
+    return _linear.create_life_task(title=title, description=description, priority=priority,
+                                    labels=labels, state=state, due_date=due_date,
+                                    estimate=estimate, parent=parent)
+
+
+@mcp.tool()
 def linear_comment(identifier: str, body: str) -> str:
     """Add a comment to a Linear issue."""
     return _linear.comment(identifier, body)

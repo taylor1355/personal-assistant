@@ -277,6 +277,7 @@ def test_every_real_tool_has_an_answer():
         "linear_issue": {"identifier": "PER-7"},
         "linear_search": {"query": "passport"},
         "linear_create": {"title": "t"},
+        "linear_create_life_task": {"title": "t"},
         "linear_comment": {"identifier": "PER-7", "body": "b"},
         "linear_set_state": {"state": "Todo", "identifiers": ["PER-7"]},
         "linear_set_priority": {"priority": 1, "identifiers": ["PER-7"]},

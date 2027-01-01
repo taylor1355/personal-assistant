@@ -31,6 +31,10 @@ Labels are typed. Each issue carries one label per type, plus optional strategic
 
 For dev-typed issues only. Names the area of code. Repo-specific; for personal-assistant: `agent`, `executor`, `sync`, `dispatcher`, `sms`, `devops`, `linear-tool`, `docs`, `infra`. Other repos get their own subsystem labels as the agent picks them up.
 
+### Context (life-tasks, one)
+
+Where it gets done: `@call`, `@online`, `@home`, `@errand`, `@deep-work` or `@anywhere`. `waiting-for` comes on top when someone else has the next move.
+
 ### Strategic (optional)
 
 | Label | Use |

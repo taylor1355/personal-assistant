@@ -175,6 +175,28 @@ def test_create_omits_optional_fields(
     assert payload == {"title": "Bare title", "description": ""}
 
 
+def test_create_life_task_sends_the_names_the_cli_reads(
+    fake_repo: Path, fake_run: list[dict[str, Any]]
+) -> None:
+    c = LinearClient(repo_root=fake_repo, api_key="k")
+    c.create_life_task(title="Descale the kettle", due_date="2027-02-01", estimate=1, parent="PA-5")
+    assert fake_run[0]["cmd"][-1] == "create-life-task"
+    payload = json.loads(fake_run[0]["input"])
+    assert payload == {
+        "title": "Descale the kettle",
+        "description": "",
+        "dueDate": "2027-02-01",
+        "estimate": 1,
+        "parent": "PA-5",
+    }
+
+
+def test_a_life_task_cannot_name_its_project(fake_repo: Path) -> None:
+    c = LinearClient(repo_root=fake_repo, api_key="k")
+    with pytest.raises(TypeError):
+        c.create_life_task(title="t", project="Dev")  # type: ignore[call-arg]
+
+
 def test_update_includes_identifier_in_payload(
     fake_repo: Path, fake_run: list[dict[str, Any]]
 ) -> None:
