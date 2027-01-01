@@ -13,6 +13,8 @@ A personal assistant that runs on the user's own Windows PC, works from an Obsid
 
 Being built, not running yet: an [email sorter](docs/EMAIL_SORTER.md) (`agent/src/personal_assistant_agent/mail/`) that reads Gmail and sorts it with a model on this PC.
 
+Also being built, run by hand: a [listing watcher](docs/LISTING_WATCHER.md) (`agent/src/personal_assistant_agent/listings/`) that looks for homes for sale worth a visit.
+
 The next steps are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **What leaves the PC:** the model is local, but chats and briefings go through Telegram, and tasks live in Linear. Neither is end-to-end encrypted.

@@ -1,0 +1,47 @@
+# What the listing watcher looks for. Copy to criteria.yaml in its private data
+# folder (docs/LISTING_WATCHER.md), not into this repo, and fill in the settings
+# marked REQUIRED. Money is in US dollars. Shares are written as 0.25 for 25%.
+
+# Where to look. RentCast sees this and the property types, and nothing else here.
+area:  # around Ellijay, Georgia
+  latitude: 34.695
+  longitude: -84.482
+  radius_miles: 15
+counties: [Gilmer]
+# Also: Condo, Townhouse, Manufactured, Multi-Family, Apartment, Land.
+property_types: [Single Family]
+# Many homes with these postal addresses lie outside the city, where the rental
+# rules differ. An address can't show which, so the alert says to check.
+city_limits_to_check: [Ellijay, East Ellijay]
+
+# What you want.
+max_price:            # REQUIRED: the most you'd pay for a home
+min_bedrooms: 2
+target_return:        # REQUIRED: a year's income after costs, as a share of the cash you put in
+# loan is REQUIRED too. For cash, write "loan: null". For a loan, use this shape:
+# loan:
+#   down_payment_share: 0.25
+#   interest_rate: 0.0725
+#   years: 30
+
+# What a rental there earns a year before costs, by bedrooms. These are one
+# vendor's medians for Ellijay, December 2025 to November 2026 (AirROI). The
+# median for 5 bedrooms or more is left out, because the septic permit often
+# allows fewer, so larger homes count as 4.
+income_by_bedrooms:
+  1: 24600
+  2: 28000
+  3: 30800
+  4: 36600
+
+# What it costs. These are guesses until you have quotes.
+running_cost_share: 0.45    # of income: manager, cleaning, repairs, supplies, power
+insurance_per_year: 3000
+property_tax_rate: 0.0061   # 15.2 mills on 40% of the value, as proposed for 2026
+furnishing_cost: 25000
+closing_cost_share: 0.03    # of the price
+
+# How it alerts. These may be left out.
+near_share: 0.10            # how far above your highest price the weekly list goes; doubled after a price cut
+typical_days_listed: 49     # twice this counts as a long time on the market
+max_requests: 45            # in any 31 days; RentCast's free plan has 50 a month
