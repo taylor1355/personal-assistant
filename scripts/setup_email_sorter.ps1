@@ -94,7 +94,9 @@ function Wait-ForClient {
   Write-Host "Waiting for the file in Downloads. Ctrl+C stops, and running this again goes on from here."
   Start-Process "https://console.cloud.google.com/auth/overview/personal"
   while ($true) {
-    $files = @(Get-ChildItem $Downloads -Filter "client_secret*.json" -ErrorAction SilentlyContinue)
+    # Firefox holds the final name with an empty file until the download is complete.
+    $files = @(Get-ChildItem $Downloads -Filter "client_secret*.json" -ErrorAction SilentlyContinue |
+      Where-Object { $_.Length -gt 0 })
     if ($files.Count -gt 1) {
       Stop-Setup "Downloads holds more than one client_secret file. Keep the right one and run this again."
     }
@@ -164,7 +166,7 @@ if (-not (Test-Path $SignInFile)) {
 
   Write-Step "Sign in to Gmail"
   Write-Host "Google should ask only to view your email. If it asks for more, close the page."
-  & $uv run --no-project --with google-auth-oauthlib python (Join-Path $PSScriptRoot "google_oauth_setup.py") `
+  & $uv run --no-project --with google-auth-oauthlib==1.6.0 python (Join-Path $PSScriptRoot "google_oauth_setup.py") `
     gmail --client-secret $ClientFile --token-out $SignInFile
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path $SignInFile)) {
     Stop-Setup "Gmail isn't signed in. Run this again to retry only that."
