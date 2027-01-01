@@ -11,12 +11,13 @@ invariant is enforced by **toolset lockdown** — the orchestrator is given only
 `mcp-pa-tools` (+ skills/memory), never Hermes' `terminal`/`file` toolsets, so
 it cannot mutate user state outside these typed tools.
 
-## Tools (21)
+## Tools (22)
 
 `vault_read`, `vault_list` · `linear_board`, `linear_todo`, `linear_next`,
 `linear_issue`, `linear_search`, `linear_personal` (reads) · `linear_create`,
-`linear_comment`, `linear_set_state`, `linear_set_priority`, `linear_link`
-(planning writes) · `today`, `calendar_read` (read-only Google Calendar;
+`linear_create_life_task` (always in the Personal project; takes a due date,
+estimate and parent), `linear_comment`, `linear_set_state`,
+`linear_set_priority`, `linear_link` (planning writes) · `today`, `calendar_read` (read-only Google Calendar;
 degrades gracefully if unconfigured) · `dev_prs` (read-only GitHub PR attention
 scan across `PA_DEV_REPOS`; see [docs/DEV_ATTENTION.md](../docs/DEV_ATTENTION.md))
 · `memory_world_map`, `memory_continuity`, `memory_refresh` (PA-102 memory

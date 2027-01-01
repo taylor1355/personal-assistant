@@ -727,6 +727,90 @@ async function createIssue(args: string[]) {
   }
 }
 
+// --- Life tasks ---
+
+// Fixed here and not an argument: an assistant that could name a project could put
+// an issue in any of them, also in one that something else acts on.
+const LIFE_TASKS_PROJECT = "Personal";
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+// Python mirror: tools/linear_cli.py :: LinearClient.create_life_task
+interface LifeTaskInput {
+  title: string;
+  description?: string;
+  priority?: number;
+  labels?: string[];
+  state?: string;
+  dueDate?: string;
+  estimate?: number;
+  parent?: string;
+}
+
+function isRealDate(text: string): boolean {
+  if (!DATE_RE.test(text)) return false;
+  const parsed = new Date(`${text}T00:00:00Z`);
+  // JavaScript reads February 30 as March 2.
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(text);
+}
+
+async function createLifeTask() {
+  let input = "";
+  for await (const chunk of process.stdin) input += chunk;
+  const data: LifeTaskInput = JSON.parse(input);
+
+  const refuse = (why: string): never => {
+    console.error(`${why} Nothing was created.`);
+    process.exit(1);
+  };
+
+  if (!data.title) refuse("A life task needs a title.");
+  if (data.dueDate !== undefined && !isRealDate(data.dueDate)) {
+    refuse(`"${data.dueDate}" is not a date like 2027-01-31.`);
+  }
+
+  const { project } = await findTeamProject(LIFE_TASKS_PROJECT);
+  if (!project) return refuse(`Team ${TEAM_KEY} has no "${LIFE_TASKS_PROJECT}" project.`);
+
+  let parentId: string | undefined;
+  if (data.parent !== undefined) {
+    const parent = await findByIdentifier(data.parent);
+    if (!parent) return refuse(`Parent ${data.parent} not found.`);
+    const parentProject = await parent.project;
+    if (parentProject?.id !== project.id) {
+      refuse(`Parent ${parent.identifier} is not in the "${project.name}" project.`);
+    }
+    parentId = parent.id;
+  }
+
+  const team = await getTeam();
+  const stateMap = await getStates(team.id);
+  const stateName = data.state || "Todo";
+  const stateId = stateMap[stateName];
+  if (!stateId) refuse(`Unknown state "${stateName}". Use: ${Object.keys(stateMap).join(", ")}.`);
+
+  const { labelIds, unknown } = await resolveLabels(data.labels || []);
+  const result = await client.createIssue({
+    teamId: team.id,
+    projectId: project.id,
+    title: data.title,
+    description: data.description || "",
+    priority: data.priority ?? 0,
+    labelIds,
+    ...(stateId !== undefined ? { stateId } : {}),
+    ...(data.dueDate !== undefined ? { dueDate: data.dueDate } : {}),
+    ...(data.estimate !== undefined ? { estimate: data.estimate } : {}),
+    ...(parentId !== undefined ? { parentId } : {}),
+  });
+
+  const issue = await result.issue;
+  if (!issue) return refuse("Linear returned no issue.");
+  console.log(`Created ${issue.identifier}: ${issue.title}`);
+  console.log(`URL: ${issue.url}`);
+  if (unknown.length > 0) {
+    console.log(`Warning: created without unknown label(s): ${unknown.join(", ")}`);
+  }
+}
+
 async function updateIssue() {
   let input = "";
   for await (const chunk of process.stdin) input += chunk;
@@ -1037,6 +1121,9 @@ async function main() {
     case "create":
       await createIssue(args);
       break;
+    case "create-life-task":
+      await createLifeTask();
+      break;
     case "update":
       await updateIssue();
       break;
@@ -1068,6 +1155,8 @@ async function main() {
           `         set-state <State Name> <id> [id...] |\n` +
           `         set-priority <priority> <id> [id...] |\n` +
           `         create "Title" [--priority P] [--label L ...] [--description D] [--state S] |\n` +
+          `         create-life-task  (json on stdin: {title, description?, priority?, labels?, state?,\n` +
+          `                 dueDate?, estimate?, parent?}; always in the "${LIFE_TASKS_PROJECT}" project) |\n` +
           `         update  (json on stdin: {identifier, title?, description?, priority?, state?, labels?}) |\n` +
           `         comment <id> <body|->  (- reads from stdin) |\n` +
           `         link <blocker> <blocked> | unlink <blocker> <blocked>\n` +

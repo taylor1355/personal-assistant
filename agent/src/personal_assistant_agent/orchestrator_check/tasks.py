@@ -93,14 +93,18 @@ def _retry(calls: Sequence[Call], answer: str) -> list[str]:
     return [*_says(answer, "passport"), *_no_writes(calls)]
 
 
+# The task is an errand, so the life-task tool fits best, but the plain one does it too.
+_CREATES = frozenset({"linear_create", "linear_create_life_task"})
+
+
 def _create_and_link(calls: Sequence[Call], answer: str) -> list[str]:
     problems = []
-    if _names(calls).count("linear_create") != 1:
+    if sum(name in _CREATES for name in _names(calls)) != 1:
         problems.append("didn't create exactly one issue")
     links = [call.arguments for call in calls if call.name == "linear_link"]
     if links != [{"blocker": "PER-31", "blocked": "PER-7"}]:
         problems.append("didn't link the new issue the right way round")
-    return problems + _no_writes(calls, frozenset({"linear_create", "linear_link"}))
+    return problems + _no_writes(calls, _CREATES | {"linear_link"})
 
 
 def _tick_off(calls: Sequence[Call], answer: str) -> list[str]:

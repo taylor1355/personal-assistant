@@ -192,6 +192,106 @@
  {
   "type": "function",
   "function": {
+   "name": "linear_create_life_task",
+   "description": "Create one of the user's life-tasks in the Personal project. Use this, not\nlinear_create, for anything that isn't about the assistant's own development.\npriority: 1=Urgent .. 4=Low. due_date: YYYY-MM-DD. estimate: 1, 2, 3, 5 or 8 points.\nparent: the issue it belongs under, e.g. 'PA-54'. state defaults to Todo.",
+   "parameters": {
+    "properties": {
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+     },
+     "priority": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Priority"
+     },
+     "labels": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Labels"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "State"
+     },
+     "due_date": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Due Date"
+     },
+     "estimate": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Estimate"
+     },
+     "parent": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Parent"
+     }
+    },
+    "required": [
+     "title"
+    ],
+    "title": "linear_create_life_taskArguments",
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
    "name": "linear_comment",
    "description": "Add a comment to a Linear issue.",
    "parameters": {

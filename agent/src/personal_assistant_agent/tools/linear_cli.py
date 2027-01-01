@@ -74,7 +74,7 @@ class LinearClient:
     """Thin wrapper exposing one method per CLI command.
 
     All methods return the CLI's stdout as a string. Auto-applied write
-    methods (``create``, ``update``, ``pickup``, ``done``, ``comment``,
+    methods (``create``, ``create_life_task``, ``update``, ``pickup``, ``done``, ``comment``,
     ``link``, ``unlink``, ``set_state``, ``set_priority``) are still
     invocations the agent must wrap in a proposal file for audit, per
     ``docs/ARCHITECTURE.md`` — this class does not enforce that; it's the
@@ -181,6 +181,37 @@ class LinearClient:
             payload["state"] = state
         # Use the JSON-stdin path for safer multiline / quote handling.
         return self._run("create", stdin=json.dumps(payload))
+
+    def create_life_task(
+        self,
+        *,
+        title: str,
+        description: str = "",
+        priority: int | None = None,
+        labels: list[str] | None = None,
+        state: str | None = None,
+        due_date: str | None = None,
+        estimate: int | None = None,
+        parent: str | None = None,
+    ) -> str:
+        """Create an issue in the team's Personal project.
+
+        ``due_date`` is YYYY-MM-DD and ``parent`` an identifier in the same project.
+        The CLI fixes the project, and refuses a bad date, parent or state.
+
+        TS mirror: tools/linear-pm/src/linear-cli.ts :: LifeTaskInput.
+        """
+        optional = {
+            "priority": priority,
+            "labels": labels,
+            "state": state,
+            "dueDate": due_date,
+            "estimate": estimate,
+            "parent": parent,
+        }
+        payload: dict[str, Any] = {"title": title, "description": description}
+        payload |= {key: value for key, value in optional.items() if value is not None}
+        return self._run("create-life-task", stdin=json.dumps(payload))
 
     def update(self, identifier: str, **fields: Any) -> str:
         """Update an existing issue. Allowed fields: title, description,
