@@ -61,7 +61,7 @@ async function findTeamProject(name: string) {
   const team = await getTeam();
   const projects = await team.projects({ first: 50 });
   const project = projects.nodes.find((p) => p.name.toLowerCase() === name.toLowerCase());
-  return { project, available: projects.nodes.map((p) => p.name) };
+  return { team, project, available: projects.nodes.map((p) => p.name) };
 }
 
 // issueSearch is broken in @linear/sdk v78 (double-encodes variables).
@@ -225,7 +225,7 @@ async function todo() {
 }
 
 async function projectInfo(projectName: string) {
-  const { project, available } = await findTeamProject(projectName);
+  const { team, project, available } = await findTeamProject(projectName);
   if (!project) {
     console.error(`Project "${projectName}" not found in team ${TEAM_KEY}.`);
     if (available.length > 0) {
@@ -236,7 +236,11 @@ async function projectInfo(projectName: string) {
     return;
   }
 
-  const issues = await project.issues({ first: 100 });
+  // A project can belong to several teams, and then holds issues of them all.
+  const issues = await project.issues({
+    first: 100,
+    filter: { team: { id: { eq: team.id } } },
+  });
   const byState: Record<string, any[]> = {};
   for (const issue of issues.nodes) {
     const state = await issue.state;
@@ -278,7 +282,7 @@ type ProjectStateLine = {
 async function projectStates(projectName: string) {
   // Machine-readable issue states for the memory substrate's completion
   // detection (PA-102): one JSON object per line, no grouping or filtering.
-  const { project } = await findTeamProject(projectName);
+  const { team, project } = await findTeamProject(projectName);
   if (!project) {
     console.error(`Project "${projectName}" not found in team ${TEAM_KEY}.`);
     process.exitCode = 1;
@@ -291,9 +295,14 @@ async function projectStates(projectName: string) {
   // falling out of the window would be re-reported as a completion when it
   // re-enters (the pagination half of PA-102's stale-done bug).
   const query = `
-    query ProjectIssueStates($projectId: String!, $after: String) {
+    query ProjectIssueStates($projectId: String!, $teamId: ID!, $after: String) {
       project(id: $projectId) {
-        issues(first: 250, after: $after, orderBy: updatedAt) {
+        issues(
+          first: 250
+          after: $after
+          orderBy: updatedAt
+          filter: { team: { id: { eq: $teamId } } }
+        ) {
           nodes {
             identifier
             title
@@ -317,12 +326,12 @@ async function projectStates(projectName: string) {
       };
     };
   };
-  type ProjectIssuesVars = { projectId: string; after?: string };
+  type ProjectIssuesVars = { projectId: string; teamId: string; after?: string };
   let after: string | undefined = undefined;
   for (;;) {
     // The annotations here and on `conn` keep TypeScript from inferring `after`
     // from itself: each page's cursor feeds the next request.
-    const vars: ProjectIssuesVars = { projectId: project.id };
+    const vars: ProjectIssuesVars = { projectId: project.id, teamId: team.id };
     if (after !== undefined) vars.after = after;
     const res = await client.client.rawRequest<ProjectIssuesData, ProjectIssuesVars>(query, vars);
     if (res.errors?.length) {
@@ -639,6 +648,89 @@ async function setPriority(args: string[]) {
   if (failed) process.exit(1);
 }
 
+// --- Life tasks ---
+
+// Fixed here and not an argument: an assistant that could name a project could put
+// an issue in any of them, also in one that something else acts on.
+const LIFE_TASKS_PROJECT = "Personal";
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+// Python mirror: tools/linear_cli.py :: LinearClient.create_life_task
+interface LifeTaskInput {
+  title: string;
+  description?: string;
+  priority?: number;
+  labels?: string[];
+  state?: string;
+  dueDate?: string;
+  estimate?: number;
+  parent?: string;
+}
+
+function isRealDate(text: string): boolean {
+  if (!DATE_RE.test(text)) return false;
+  const parsed = new Date(`${text}T00:00:00Z`);
+  // JavaScript reads February 30 as March 2.
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(text);
+}
+
+async function createLifeTask() {
+  let input = "";
+  for await (const chunk of process.stdin) input += chunk;
+  const data: LifeTaskInput = JSON.parse(input);
+
+  const refuse = (why: string): never => {
+    console.error(`${why} Nothing was created.`);
+    process.exit(1);
+  };
+
+  if (!data.title) refuse("A life task needs a title.");
+  if (data.dueDate !== undefined && !isRealDate(data.dueDate)) {
+    refuse(`"${data.dueDate}" is not a date like 2027-01-31.`);
+  }
+
+  const { team, project } = await findTeamProject(LIFE_TASKS_PROJECT);
+  if (!project) return refuse(`Team ${TEAM_KEY} has no "${LIFE_TASKS_PROJECT}" project.`);
+
+  let parentId: string | undefined;
+  if (data.parent !== undefined) {
+    const parent = await findByIdentifier(data.parent);
+    if (!parent) return refuse(`Parent ${data.parent} not found.`);
+    const parentProject = await parent.project;
+    if (parentProject?.id !== project.id) {
+      refuse(`Parent ${parent.identifier} is not in the "${project.name}" project.`);
+    }
+    parentId = parent.id;
+  }
+
+  const stateMap = await getStates(team.id);
+  const stateName = data.state || "Todo";
+  const stateId = stateMap[stateName];
+  if (!stateId) refuse(`Unknown state "${stateName}". Use: ${Object.keys(stateMap).join(", ")}.`);
+
+  const { labelIds, unknown } = await resolveLabels(data.labels || []);
+  const result = await client.createIssue({
+    teamId: team.id,
+    projectId: project.id,
+    title: data.title,
+    description: data.description || "",
+    priority: data.priority ?? 0,
+    labelIds,
+    ...(stateId !== undefined ? { stateId } : {}),
+    ...(data.dueDate !== undefined ? { dueDate: data.dueDate } : {}),
+    ...(data.estimate !== undefined ? { estimate: data.estimate } : {}),
+    ...(parentId !== undefined ? { parentId } : {}),
+  });
+
+  const issue = await result.issue;
+  if (!issue) return refuse("Linear returned no issue.");
+  console.log(`Created ${issue.identifier}: ${issue.title}`);
+  console.log(`URL: ${issue.url}`);
+  if (unknown.length > 0) {
+    console.log(`Warning: created without unknown label(s): ${unknown.join(", ")}`);
+  }
+}
+
 async function createIssue(args: string[]) {
   let data: {
     title: string;
@@ -724,90 +816,6 @@ async function createIssue(args: string[]) {
       const fallback = stateMap["Backlog"] ? "Backlog" : "the team's default state";
       console.log(`Warning: unknown state "${data.state}"; created in ${fallback}`);
     }
-  }
-}
-
-// --- Life tasks ---
-
-// Fixed here and not an argument: an assistant that could name a project could put
-// an issue in any of them, also in one that something else acts on.
-const LIFE_TASKS_PROJECT = "Personal";
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-// Python mirror: tools/linear_cli.py :: LinearClient.create_life_task
-interface LifeTaskInput {
-  title: string;
-  description?: string;
-  priority?: number;
-  labels?: string[];
-  state?: string;
-  dueDate?: string;
-  estimate?: number;
-  parent?: string;
-}
-
-function isRealDate(text: string): boolean {
-  if (!DATE_RE.test(text)) return false;
-  const parsed = new Date(`${text}T00:00:00Z`);
-  // JavaScript reads February 30 as March 2.
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(text);
-}
-
-async function createLifeTask() {
-  let input = "";
-  for await (const chunk of process.stdin) input += chunk;
-  const data: LifeTaskInput = JSON.parse(input);
-
-  const refuse = (why: string): never => {
-    console.error(`${why} Nothing was created.`);
-    process.exit(1);
-  };
-
-  if (!data.title) refuse("A life task needs a title.");
-  if (data.dueDate !== undefined && !isRealDate(data.dueDate)) {
-    refuse(`"${data.dueDate}" is not a date like 2027-01-31.`);
-  }
-
-  const { project } = await findTeamProject(LIFE_TASKS_PROJECT);
-  if (!project) return refuse(`Team ${TEAM_KEY} has no "${LIFE_TASKS_PROJECT}" project.`);
-
-  let parentId: string | undefined;
-  if (data.parent !== undefined) {
-    const parent = await findByIdentifier(data.parent);
-    if (!parent) return refuse(`Parent ${data.parent} not found.`);
-    const parentProject = await parent.project;
-    if (parentProject?.id !== project.id) {
-      refuse(`Parent ${parent.identifier} is not in the "${project.name}" project.`);
-    }
-    parentId = parent.id;
-  }
-
-  const team = await getTeam();
-  const stateMap = await getStates(team.id);
-  const stateName = data.state || "Todo";
-  const stateId = stateMap[stateName];
-  if (!stateId) refuse(`Unknown state "${stateName}". Use: ${Object.keys(stateMap).join(", ")}.`);
-
-  const { labelIds, unknown } = await resolveLabels(data.labels || []);
-  const result = await client.createIssue({
-    teamId: team.id,
-    projectId: project.id,
-    title: data.title,
-    description: data.description || "",
-    priority: data.priority ?? 0,
-    labelIds,
-    ...(stateId !== undefined ? { stateId } : {}),
-    ...(data.dueDate !== undefined ? { dueDate: data.dueDate } : {}),
-    ...(data.estimate !== undefined ? { estimate: data.estimate } : {}),
-    ...(parentId !== undefined ? { parentId } : {}),
-  });
-
-  const issue = await result.issue;
-  if (!issue) return refuse("Linear returned no issue.");
-  console.log(`Created ${issue.identifier}: ${issue.title}`);
-  console.log(`URL: ${issue.url}`);
-  if (unknown.length > 0) {
-    console.log(`Warning: created without unknown label(s): ${unknown.join(", ")}`);
   }
 }
 

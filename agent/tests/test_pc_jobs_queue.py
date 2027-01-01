@@ -137,10 +137,17 @@ def test_the_docs_list_every_kind():
     assert set(re.findall(r"\| `([\w-]+)` \|", table)) == set(KINDS)
 
 
-def test_the_assistants_linear_tools_cannot_put_an_issue_in_a_project():
+def test_the_assistants_linear_tools_cannot_choose_a_project():
     # Its create and update go through these two functions. With a project, a mail that
     # talks the local model into something could make a job.
     source = _CLI.read_text(encoding="utf-8")
     for name in ("createIssue", "updateIssue"):
         body = source.split(f"async function {name}(")[1].split("\nasync function ")[0]
         assert "project" not in body.lower(), name
+    # Its life-task tool puts issues in one fixed project, and that isn't the jobs one.
+    life_task = source.split("async function createLifeTask(")[1].split("\nasync function ")[0]
+    assert life_task.count("findTeamProject(") == 1
+    assert "findTeamProject(LIFE_TASKS_PROJECT)" in life_task
+    assert 'const LIFE_TASKS_PROJECT = "Personal";' in source
+    fields = source.split("interface LifeTaskInput {")[1].split("}")[0]
+    assert "project" not in fields.lower()
