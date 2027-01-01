@@ -344,3 +344,13 @@ def test_project_states_missing_field_raises_LinearError(
     c = _project_states_client(fake_repo, monkeypatch, stdout)
     with pytest.raises(LinearError):
         c.project_states("Personal")
+
+
+def test_cli_only_looks_for_projects_within_its_team() -> None:
+    # Two teams in one workspace can each have a "Personal" project. A lookup across
+    # the workspace would put the other team's tasks in the briefing.
+    source = (
+        Path(__file__).resolve().parents[2] / "tools/linear-pm/src/linear-cli.ts"
+    ).read_text(encoding="utf-8")
+    assert "client.projects(" not in source
+    assert "team.projects(" in source

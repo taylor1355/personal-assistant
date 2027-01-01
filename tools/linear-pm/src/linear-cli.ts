@@ -8,12 +8,7 @@
  * Auth: LINEAR_API_KEY (required), LINEAR_TEAM_KEY (default "PA").
  */
 
-import {
-  IssueLabel,
-  IssueRelationType,
-  LinearClient,
-  WorkflowState,
-} from "@linear/sdk";
+import { IssueRelationType, LinearClient, Team } from "@linear/sdk";
 
 const API_KEY = process.env.LINEAR_API_KEY;
 if (!API_KEY) {
@@ -28,8 +23,8 @@ const client = new LinearClient({ apiKey: API_KEY });
 
 // --- Team / state helpers ---
 
-let _cachedTeam: any = null;
-async function getTeam() {
+let _cachedTeam: Team | null = null;
+async function getTeam(): Promise<Team> {
   if (_cachedTeam) return _cachedTeam;
   const teams = await client.teams();
   const match = teams.nodes.find((t) => t.key.toUpperCase() === TEAM_KEY);
@@ -40,9 +35,10 @@ async function getTeam() {
   if (teams.nodes.length === 0) {
     throw new Error("No teams found in this Linear workspace.");
   }
-  if (teams.nodes.length === 1) {
-    _cachedTeam = teams.nodes[0];
-    return teams.nodes[0];
+  const [only, ...others] = teams.nodes;
+  if (only && others.length === 0) {
+    _cachedTeam = only;
+    return only;
   }
   const keys = teams.nodes.map((t) => t.key).join(", ");
   throw new Error(
@@ -57,6 +53,15 @@ async function getStates(teamId: string): Promise<Record<string, string>> {
   const map: Record<string, string> = {};
   for (const s of states.nodes) map[s.name] = s.id;
   return map;
+}
+
+// Looked up within the team: another team in the workspace can have a project of
+// the same name, and a lookup by name alone would read whichever comes first.
+async function findTeamProject(name: string) {
+  const team = await getTeam();
+  const projects = await team.projects({ first: 50 });
+  const project = projects.nodes.find((p) => p.name.toLowerCase() === name.toLowerCase());
+  return { project, available: projects.nodes.map((p) => p.name) };
 }
 
 // issueSearch is broken in @linear/sdk v78 (double-encodes variables).
@@ -137,7 +142,7 @@ async function whoami() {
   const labels = await client.issueLabels({ first: 200 });
   console.log(`User:   ${me.name} <${me.email}>`);
   console.log(`Team:   ${team.name} (${team.key})`);
-  console.log(`States: ${states.nodes.map((s: WorkflowState) => s.name).join(", ")}`);
+  console.log(`States: ${states.nodes.map((s) => s.name).join(", ")}`);
   const labelNames = labels.nodes.map((l) => l.name).sort();
   console.log(`Labels: ${labelNames.length > 0 ? labelNames.join(", ") : "(none yet)"}`);
 }
@@ -148,7 +153,7 @@ async function status() {
   const stateNames = ["In Progress", "Todo", "Blocked", "Backlog", "Triage"];
 
   for (const stateName of stateNames) {
-    const state = states.nodes.find((s: WorkflowState) => s.name === stateName);
+    const state = states.nodes.find((s) => s.name === stateName);
     if (!state) continue;
 
     const issues = await client.issues({
@@ -220,16 +225,13 @@ async function todo() {
 }
 
 async function projectInfo(projectName: string) {
-  const projects = await client.projects({ first: 50 });
-  const project = projects.nodes.find(
-    (p) => p.name.toLowerCase() === projectName.toLowerCase()
-  );
+  const { project, available } = await findTeamProject(projectName);
   if (!project) {
-    console.error(`Project "${projectName}" not found.`);
-    if (projects.nodes.length > 0) {
-      console.log("Available:", projects.nodes.map((p) => p.name).join(", "));
+    console.error(`Project "${projectName}" not found in team ${TEAM_KEY}.`);
+    if (available.length > 0) {
+      console.log("Available:", available.join(", "));
     } else {
-      console.log("(no projects in this workspace yet)");
+      console.log("(no projects in this team yet)");
     }
     return;
   }
@@ -276,12 +278,9 @@ type ProjectStateLine = {
 async function projectStates(projectName: string) {
   // Machine-readable issue states for the memory substrate's completion
   // detection (PA-102): one JSON object per line, no grouping or filtering.
-  const projects = await client.projects({ first: 50 });
-  const project = projects.nodes.find(
-    (p) => p.name.toLowerCase() === projectName.toLowerCase()
-  );
+  const { project } = await findTeamProject(projectName);
   if (!project) {
-    console.error(`Project "${projectName}" not found.`);
+    console.error(`Project "${projectName}" not found in team ${TEAM_KEY}.`);
     process.exitCode = 1;
     return;
   }
@@ -361,7 +360,7 @@ async function issueInfo(identifier: string) {
   console.log(`## ${issue.identifier}: ${issue.title}\n`);
   console.log(`**State**: ${state?.name || "?"}`);
   console.log(`**Priority**: ${PRIORITY_LABELS[issue.priority] ?? "?"}`);
-  console.log(`**Labels**: ${labels.nodes.map((l: IssueLabel) => l.name).join(", ") || "(none)"}`);
+  console.log(`**Labels**: ${labels.nodes.map((l) => l.name).join(", ") || "(none)"}`);
   if (project) console.log(`**Project**: ${project.name}`);
   console.log(`**URL**: ${issue.url}`);
 
