@@ -28,8 +28,6 @@ _need "gh authed"      gh auth status
 _need "uv"             uv --version
 _need "node"           node --version
 _need "npm"            npm --version
-# Go is optional until the Go services have tests worth gating on.
-if command -v go >/dev/null 2>&1; then _ok "go ($(go version | awk '{print $3}'))"; else printf '  [skip] go not on PATH (Go services not gated)\n'; fi
 
 echo ""
 echo "=== preflight: Linear reachable ==="

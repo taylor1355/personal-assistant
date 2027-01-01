@@ -1,6 +1,6 @@
 # Proposal Format
 
-Specification for the proposal-queue file format. Anything emitted by the agent and consumed by the executor MUST conform to this document. Referenced from [ARCHITECTURE.md](ARCHITECTURE.md#the-proposal-queue).
+Specification for the proposal-queue file format. Anything emitted by the agent and consumed by the applier MUST conform to this document. Referenced from [ARCHITECTURE.md](ARCHITECTURE.md#the-proposal-queue).
 
 The agent-side tool that writes proposals is the Hermes `propose` MCP tool (`pa_mcp/pa_tools_server.py`). It assembles a `Proposal` from the LLM's arguments via `build_proposal` and writes it through `enqueue` (both in `agent/src/personal_assistant_agent/tools/proposal_enqueue.py`), validating the closed schema before the file is written. The applier (PA-3) re-validates against the same schema before any adapter runs.
 
@@ -85,7 +85,7 @@ triggered it (journal line, calendar conflict, email content). Use
 
 <!-- calendar_*, email_* -->
 ```yaml
-<the API payload the executor will send>
+<the API payload the applier will send>
 ```
 
 ## Notes
@@ -99,7 +99,7 @@ Each section appears once; a repeated `##` section is refused. File content with
 
 1. **One change per proposal.** If the journal mentions three completed todos, write three proposals. The user must be able to approve or reject each independently.
 2. **Quote the evidence.** The Reasoning block must include the specific text that triggered the proposal. The user should not need to open a second file to evaluate.
-3. **Preview the exact change.** Never describe a change abstractly when a diff or payload is available. The diff IS the contract with the executor.
+3. **Preview the exact change.** Never describe a change abstractly when a diff or payload is available. The diff IS the contract with the applier.
 4. **Respect the vault's shape.** For vault proposals, follow [ARCHITECTURE.md#vault-handling](ARCHITECTURE.md#vault-handling) — wiki-links over markdown links, append to existing files before creating new ones. When the proposal itself is about improving vault organization (adding frontmatter, tags, MOCs), state that explicitly in Intent.
 5. **No side effects from the emit path.** The tool only writes a proposal file. Sending SMS, calling external APIs, or mutating any other state from within a proposal-emission code path is a violation.
 
@@ -115,11 +115,11 @@ The Python `proposal_enqueue` tool MUST validate before writing:
 - Filename matches `YYYY-MM-DD-HHMM-<slug>.md`
 - Slug is ≤40 chars, kebab-case
 
-The Go executor re-validates against the same schema before applying. Double validation is intentional: the agent container is untrusted; the executor cannot assume the agent's output is well-formed.
+The applier validates against the same schema again before applying. Double validation is intentional: the file may have been edited since, and the applier can't assume that it is well-formed.
 
 ## Failure modes
 
 - **Direct mutation**: agent code that writes outside the proposal queue. Critical violation; fix the agent code.
 - **Omnibus proposals**: batching unrelated changes into one file. Split into multiple proposals.
 - **Optimistic diffs**: if the target file might be edited by the user between proposal and approval, either use `mode: replace` or include enough context lines that the diff still applies.
-- **Silent schema drift**: adding a frontmatter field not in this spec. The executor will reject. Update this spec, the Python tool, and the Go validator together — in that order.
+- **Silent schema drift**: adding a frontmatter field not in this spec. The applier will reject it. Update this spec and `models.py` together.

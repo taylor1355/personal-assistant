@@ -1,8 +1,6 @@
-"""Read from the agent's vault copy.
+"""Read from the vault at ``VAULT_ROOT``.
 
-The agent container mounts the vault copy at ``/data/vault`` (or whatever
-``VAULT_ROOT`` points at during local dev). Writes are never performed here
-— those flow through the proposal queue.
+Writes are never performed here — those flow through the proposal queue.
 """
 from __future__ import annotations
 

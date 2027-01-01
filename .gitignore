@@ -7,7 +7,6 @@
 
 # Per-user config (only examples are committed)
 config/user.yaml
-config/providers.yaml
 
 # Local state
 var/
@@ -22,10 +21,6 @@ __pycache__/
 dist/
 build/
 *.egg-info/
-
-# Go
-*.test
-*.out
 
 # Node
 node_modules/

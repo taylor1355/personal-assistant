@@ -54,7 +54,7 @@ Every wake answers "what's the most valuable thing I can do right now?" Ranked t
 
 Mid-wake escalation is allowed (an investigation reveals an obligation). Mid-wake de-escalation isn't (you don't quietly demote an obligation to backburner work).
 
-Tier-1 can run over the soft budget cap; only the hard daily/weekly caps actually block. Tier-2 and tier-3 self-throttle. See [docs/BUDGET.md](../../docs/BUDGET.md).
+Tier-1 can run over the soft budget cap; only the hard daily/weekly caps actually block. Tier-2 and tier-3 self-throttle.
 
 ## Linear and Obsidian Have Distinct Purposes
 
@@ -99,7 +99,7 @@ When auditing, treat the first 5 items as automatic CRITICAL findings — they b
 ## What's Not in Scope of These Rules
 
 - Logic inside individual subagents (their prompts, their reasoning patterns) — that's a per-subagent concern
-- Choices of LLM provider per task — that's `config/providers.yaml`
+- Choices of LLM provider per task — that's the Hermes config
 - Specific vault organization decisions — that's [docs/VAULT_ORGANIZATION.md](../../docs/VAULT_ORGANIZATION.md)
 - Specific Linear conventions — that's [docs/LINEAR_CONVENTIONS.md](../../docs/LINEAR_CONVENTIONS.md)
 

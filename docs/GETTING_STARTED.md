@@ -1,8 +1,6 @@
 # Getting Started
 
-> **The toolchain, `.env` and Linear steps are current. The first run is not:** it uses the first design's `wake` command, which needs an Anthropic key and sends journal text to Anthropic's API. To run the assistant itself, follow [pa_mcp/README.md](../pa_mcp/README.md).
-
-Setup guide for cloning the repo on a fresh machine, or moving an existing setup. Audience: developer. Non-technical onboarding is a separate flow that ships with v1+ and isn't covered here.
+Setup guide for developing in this repo on a fresh machine, or moving an existing setup. To run the assistant itself, do this first and then follow [pa_mcp/README.md](../pa_mcp/README.md).
 
 The repo runs on Windows / macOS / Linux. Commands are shown for Windows-with-Git-Bash first (the author's environment) with notes for the others.
 
@@ -15,10 +13,6 @@ The repo runs on Windows / macOS / Linux. Commands are shown for Windows-with-Gi
 | Python | 3.13 | always (installed via `uv python install`) |
 | Node.js + npm | 18+ | always — runs the Linear TS CLI |
 | `gh` (GitHub CLI) | 2.0+ | needed for `gh auth login` so push/PR works without a PAT in your URL |
-| Go | 1.23+ | only when touching `executor/`, `sync/`, `dispatcher/`, `sms/` (host-side services) |
-| Docker Desktop | recent | only when running `docker compose` |
-
-You only need Go and Docker once you start working on the host-side services or running the full system end-to-end. The Python agent + Linear tooling work without them.
 
 ## 1. Install the toolchain
 
@@ -36,12 +30,6 @@ winget install --id OpenJS.NodeJS.LTS --accept-source-agreements --accept-packag
 
 # GitHub CLI
 winget install --id GitHub.cli --accept-source-agreements --accept-package-agreements
-
-# Go (defer until you need it)
-# winget install --id GoLang.Go --accept-source-agreements --accept-package-agreements
-
-# Docker Desktop (defer until you need it; requires WSL2 + a reboot)
-# winget install --id Docker.DockerDesktop --accept-source-agreements --accept-package-agreements
 ```
 
 Open a fresh terminal so PATH picks up the new tools, then verify:
@@ -60,8 +48,6 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 
 # the rest, via Homebrew
 brew install python@3.13 node gh
-# brew install go         # when needed
-# brew install --cask docker   # when needed
 
 uv python install 3.13
 ```
@@ -100,21 +86,18 @@ Then edit `.env`. Minimum keys to fill:
 
 | Variable | Required for | How to obtain |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | v0+ (LLM calls) | console.anthropic.com → API Keys |
-| `LINEAR_API_KEY` | v1+ (Linear backbone) | Linear → Settings → API → Personal API keys → Create |
-| `LINEAR_TEAM_KEY` | v1+ | defaults to `PA`; only change if you forked into a different team |
-| `VAULT_PATH` | when sync runs | absolute path to your real Obsidian vault |
-| `USER_TIMEZONE` | always | IANA name, e.g. `America/New_York` |
+| `LINEAR_API_KEY` | everything that touches Linear | Linear → Settings → API → Personal API keys → Create |
+| `LINEAR_TEAM_KEY` | everything that touches Linear | defaults to `PA`; only change if you forked into a different team |
 
-`.env.example` documents every variable. v0/v1 don't yet need Twilio, Google OAuth, or GitHub-PAT keys; those activate when their subsystems land.
+`.env.example` documents every variable.
 
 ### `.claude/settings.local.json` — per-user Claude Code permissions (optional)
 
 Only relevant if you use Claude Code on this repo. Contains `additionalDirectories` (paths Claude is allowed to read outside the repo) and a Bash-allowlist for the local `uv` path. Either copy from another machine of yours, or let Claude Code regenerate it via permission prompts on first use.
 
-### `config/user.yaml` and `config/providers.yaml` (later)
+### `config/user.yaml` (optional)
 
-Not needed yet — v0/v1 read everything from `.env`. When `BUDGETER` and the dispatcher land, copy from `config/*.yaml.example` and edit.
+Your name, time zone and the Linear projects that the assistant remembers. Copy it from `config/user.yaml.example`. Without it, the defaults there apply.
 
 ## 4. Install dependencies
 
@@ -126,7 +109,7 @@ uv sync --project agent
 bash tools/linear whoami
 ```
 
-`uv sync` takes ~1 minute on a clean install (it pulls NeMo Agent Toolkit + Anthropic SDK + LangChain bits). The Linear CLI install is a few seconds the first time, instant on subsequent runs.
+The Linear CLI install is a few seconds the first time, instant on subsequent runs.
 
 If `bash tools/linear whoami` prints something like:
 
@@ -142,7 +125,7 @@ Labels: agent, bug, devops, docs, ... track-build, track-use, urgent, vault-orga
 ## 5. Verify
 
 ```bash
-# Full Python test suite — should be 85 passed
+# The Python tests
 uv run --project agent pytest agent/tests -q
 
 # Static analysis
@@ -153,33 +136,9 @@ uv run --project agent mypy agent/src
 bash tools/linear status
 ```
 
-The status command will list the v1 backlog (PA-1 through PA-20) seeded in [scripts/seed_v1_backlog.py](../scripts/seed_v1_backlog.py). If you forked into a fresh Linear team, run `bash tools/linear setup-labels` first to populate the label taxonomy, then `uv run --project agent python scripts/seed_v1_backlog.py` to seed the backlog.
+If you forked into a fresh Linear team, run `bash tools/linear setup-labels` first to create the labels.
 
-## 6. First end-to-end run (v0 — journal completion detection)
-
-The v0 capability is wake → read journal → detect completed todos → emit proposal. From a Bash-style shell:
-
-```bash
-ANTHROPIC_API_KEY=sk-ant-... \
-  VAULT_ROOT="/path/to/your/Obsidian/vault" \
-  PROPOSALS_PATH="./var/proposals" \
-  USER_TIMEZONE="America/New_York" \
-  uv run --project agent personal-assistant-agent wake --reason=journal
-```
-
-PowerShell equivalent:
-
-```powershell
-$env:VAULT_ROOT = "C:\Users\<you>\Documents\<your-vault>"
-$env:PROPOSALS_PATH = "./var/proposals"
-uv run --project agent personal-assistant-agent wake --reason=journal
-```
-
-The wake reads `01 - Journals/<year> Entries.md` from the vault, extracts today's section (heading `# M-DD`), reads `02 - Todos/01 - Short Term Todos.md`, calls Claude, and writes a proposal markdown file under `var/proposals/` for each todo it thinks is complete. With the executor still a stub, those proposals don't get applied — that's PA-3 in the backlog.
-
-The inbox-flow equivalent (`wake --reason=inbox`) needs PA-1 to land first; it'll route to `intake_agent` and create Linear issues from your inbox dump.
-
-## 7. Common operations
+## 6. Common operations
 
 | What you want to do | Command |
 |---|---|
@@ -192,26 +151,25 @@ The inbox-flow equivalent (`wake --reason=inbox`) needs PA-1 to land first; it'l
 | Run a single test file | `uv run --project agent pytest agent/tests/test_<x>.py -v` |
 | Find an existing helper before adding a new one | use the `pattern-auditor` agent (see `.claude/agents/`) |
 
-## 8. Where to find what
+## 7. Where to find what
 
 | Topic | Document |
 |---|---|
-| Overall architecture, capability tiers | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| Overall architecture | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Project-specific architectural rules | [.claude/rules/architecture.md](../.claude/rules/architecture.md) |
 | Code style + dev patterns | [.claude/rules/development-patterns.md](../.claude/rules/development-patterns.md) |
 | Testing conventions | [.claude/rules/testing.md](../.claude/rules/testing.md) |
 | Proposal file format | [PROPOSAL_FORMAT.md](PROPOSAL_FORMAT.md) |
-| Token budget rules | [BUDGET.md](BUDGET.md) |
 | Linear labels, priorities, templates | [LINEAR_CONVENTIONS.md](LINEAR_CONVENTIONS.md) |
 | Vault organization (frontmatter, Bases) | [VAULT_ORGANIZATION.md](VAULT_ORGANIZATION.md) |
-| v2 dev-work capability | [DEVOPS.md](DEVOPS.md) |
+| Dev work by the assistant (an idea, not built) | [DEVOPS.md](DEVOPS.md) |
 | Single-page index | [../CLAUDE.md](../CLAUDE.md) |
 
 ## Migrating from another machine
 
 Same as a fresh install above, with two shortcuts:
 
-1. Copy `.env` from the old machine instead of editing `.env.example`. Update `VAULT_PATH` if the vault is at a different path.
+1. Copy `.env` from the old machine instead of editing `.env.example`.
 2. Optionally copy `.claude/settings.local.json` for the same Claude Code permissions; the `uv.exe` path inside may need updating.
 
 Everything else (`agent/.venv/`, `tools/linear-pm/node_modules/`, `__pycache__/`) regenerates on first sync. Don't bother transferring those — they're machine-specific and recreated by `uv sync` and the first `tools/linear` invocation.

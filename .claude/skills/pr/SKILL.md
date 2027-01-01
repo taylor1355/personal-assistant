@@ -54,7 +54,7 @@ Report your assessment before proceeding.
 
 Spawn the `code-quality` agent in `fix-loop` mode (max 3 iterations).
 
-The agent will run ruff + mypy on `agent/`, `go vet` on `executor/` and `sync/`, fix issues (using the `pattern-auditor` agent for systemic checks), and iterate until clean.
+The agent will run ruff + mypy on `agent/`, fix issues (using the `pattern-auditor` agent for systemic checks), and iterate until clean.
 
 If the agent escalates, relay to the user. If a new anti-pattern was discovered, note it — it will be added to project rules in Phase 4.
 
@@ -78,9 +78,7 @@ If the agent reports failures, fix them and re-spawn in `verify` mode. If source
 
 **All conditions must be true before proceeding:**
 - `ruff check` + `mypy` clean on Python
-- `go vet` clean on both Go modules
 - `pytest` passes
-- `go test ./...` passes on both Go modules
 
 If the agent escalates after 3 iterations, relay to the user with diagnosis.
 
