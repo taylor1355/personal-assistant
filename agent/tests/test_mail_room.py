@@ -53,6 +53,16 @@ def test_a_failed_reading_is_not_room():
     assert room.why_not == "can't tell how much graphics memory is free"
 
 
+def test_time_runs_out():
+    now = [0.0]
+    plenty = lambda: 99 * GIB  # noqa: E731
+    room = Room(FakeModel(), plenty, plenty, minutes=45, clock=lambda: now[0])
+    assert room()
+    now[0] = 45 * 60
+    assert not room()
+    assert "time is up" in (room.why_not or "")
+
+
 def test_ollama_being_down_is_not_room():
     room = Room(FakeModel(down=True), lambda: 99 * GIB, lambda: 99 * GIB)
     assert not room()

@@ -89,7 +89,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         model = LocalModel(args.model)
     except (SetupError, GmailError, LocalModelError) as exc:
-        print(f"stopped: {exc}", file=None if args.check else sys.stderr)
+        if args.check:
+            print(f"stopped: {exc}")
+        elif args.data.is_dir():
+            # The scheduled task has no window, so printing would reach nobody.
+            publish(args.data / RESULTS, "sorter", [f"stopped: {exc}"], datetime.now(UTC))
         return 1
     run_all(args.data, args.model, gmail, model, Room(model))
     return 0

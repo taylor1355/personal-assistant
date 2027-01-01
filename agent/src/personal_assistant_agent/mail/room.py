@@ -11,6 +11,7 @@ import ctypes
 import os
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -73,20 +74,30 @@ def free_memory() -> int | None:
 
 
 class Room:
-    """Ask before each email. ``why_not`` says what was short the last time it said no."""
+    """Ask before each email. ``why_not`` says what was short the last time it said no.
+
+    Time is one of those things: after ``minutes``, there is no more room in this run.
+    """
 
     def __init__(
         self,
         model: LocalModel,
         graphics: Callable[[], int | None] = free_graphics,
         memory: Callable[[], int | None] = free_memory,
+        minutes: float = 45,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._model = model
         self._graphics = graphics
         self._memory = memory
+        self._clock = clock
+        self._end = clock() + minutes * 60
         self.why_not: str | None = None
 
     def __call__(self) -> bool:
+        if self._clock() >= self._end:
+            self.why_not = "this run's time is up, and the next one goes on"
+            return False
         try:
             weights = self._model.check_local()
             loaded = self._model.loaded() is not None

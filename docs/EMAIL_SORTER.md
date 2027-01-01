@@ -46,7 +46,7 @@ If "from a sender Gmail confirmed" is close to zero in the counts, see Limits.
 
 ## Each run
 
-The task `PA-EmailSorter` starts at 2:15 and every three hours after that. It sorts new mail, compares with the labels in Gmail, and goes on with the [survey](EMAIL_SURVEY.md) until that is complete. Each part replaces one file in `results`: `sorter.txt`, `comparison.txt` and `survey.txt`.
+The task `PA-EmailSorter` starts at 2:15 and every three hours after that. It sorts new mail, compares with the labels in Gmail, and goes on with the [survey](EMAIL_SURVEY.md) until that is complete, for 45 minutes at most. Each part replaces one file in `results`: `sorter.txt`, `comparison.txt` and `survey.txt`.
 
 It gives way to everything else. Before every email it checks that the graphics card and Windows have memory to spare, and otherwise leaves the mail for a later run and says so. At the end it unloads the model.
 

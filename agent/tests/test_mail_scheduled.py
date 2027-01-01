@@ -1,6 +1,7 @@
 """One unattended run: what it leaves in the results, also when things go wrong."""
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -8,7 +9,7 @@ from typing import Any
 import pytest
 
 from personal_assistant_agent.mail import scheduled
-from personal_assistant_agent.mail.gmail import Gmail, SignInError
+from personal_assistant_agent.mail.gmail import READONLY_SCOPE, Gmail, SignInError
 from personal_assistant_agent.mail.local_model import LocalModel
 from personal_assistant_agent.mail.message import MailMessage
 from personal_assistant_agent.mail.room import GIB, Room
@@ -105,6 +106,28 @@ def test_check_says_what_is_wrong_with_the_sign_in(
     assert scheduled.main(args) == 0
     # The setup script looks for these words.
     assert capsys.readouterr().out == "the Gmail sign-in works\n"
+
+
+def test_check_passes_on_that_the_api_is_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    sign_in = {"client_id": "a", "client_secret": "b", "refresh_token": "c"}
+    (tmp_path / "gmail_sign_in.json").write_text(json.dumps(sign_in), encoding="utf-8")
+
+    def google(host: str, method: str, *rest: object) -> tuple[int, bytes]:
+        key = {"access_token": "k", "scope": READONLY_SCOPE}
+        return (200, json.dumps(key).encode()) if method == "POST" else (403, b"{}")
+
+    monkeypatch.setattr(scheduled, "Gmail", lambda path: Gmail(path, google))
+    assert scheduled.main(["--data", str(tmp_path), "--model", "made-up", "--check"]) == 1
+    # The setup script looks for these words, and then opens the page to turn it on.
+    assert "status 403" in capsys.readouterr().out
+
+
+def test_a_data_folder_in_a_repo_is_refused_in_the_results(tmp_path: Path):
+    (tmp_path / ".git").mkdir()
+    assert scheduled.main(["--data", str(tmp_path), "--model", "made-up"]) == 1
+    assert "must be outside any git repo" in results(tmp_path)["sorter.txt"]
 
 
 def test_a_missing_sign_in_reaches_the_results(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

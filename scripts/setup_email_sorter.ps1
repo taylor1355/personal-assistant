@@ -218,7 +218,7 @@ $action = New-ScheduledTaskAction -Execute $PythonNoWindow -Argument $arguments 
 # 2:15, 5:15, 8:15 and so on, which keeps clear of the 7 AM briefing's model.
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddMinutes(135) `
   -RepetitionInterval (New-TimeSpan -Hours 3) -RepetitionDuration ([TimeSpan]::FromDays(3650))
-# An hour at most, so that a run that hangs is gone before the next one.
+# The run stops reading after 45 minutes by itself. This is for one that hangs.
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
   -ExecutionTimeLimit (New-TimeSpan -Hours 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Force `
