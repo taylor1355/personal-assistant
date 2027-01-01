@@ -95,11 +95,7 @@ The test isn't weighted like real mail. Some of its kinds, such as deliveries an
 | New match for a saved search, notice to all residents | notification |
 | Appointment reminder | calendar |
 
-**Open, in the parser.** The test gives the model its text directly, so it can't catch these. `message.py` prefers the plain part whenever it has any text:
-
-- **HTML source sent as the plain part.** The styles at its top can fill all 6,000 characters, and the model sees none of the message.
-- **A plain part that is only a footer,** or only says "view this in your browser". The HTML holds the message, and the model never gets it.
-- **Long tracking links in the plain part.** They can use up most of the 6,000 characters. Links in HTML are dropped.
+**What the test can't catch.** It gives the model its text directly, so it skips the parser. Three forms of real mail need the parser's help: page source sent as the plain part, a plain part that is only a footer, and long tracking links. `test_mail_message.py` covers those. An offer that is all pictures stays unreadable.
 
 **Open, in the design:**
 
