@@ -1,39 +1,52 @@
 <#
 .SYNOPSIS
-  Set up the email sorter in its own Windows account, then sort mail once.
+  Set up the email sorter in this Windows account, and run it every three hours.
 
 .DESCRIPTION
-  Run it yourself, as `mail-sorter`, from docs/EMAIL_SORTER.md. Never through an
-  assistant session: whoever holds the saved sign-in can read all your mail.
+  An assistant session may run this. It asks nothing in this window and prints no
+  key and no mail. The user's part is in the browser: make the Google client, allow
+  the read-only sign-in, and press Enable for the Gmail API if that page opens.
+  See docs/EMAIL_SORTER.md.
 
-  It checks that it can reach the model on this PC, installs uv if it's missing,
-  makes the data folder and closes it to other accounts, waits for the Google
-  client you download, opens the read-only Gmail sign-in, and sorts once.
-
-  Safe to run again: it skips what is already done, and then only sorts new mail.
-  It changes nothing in Gmail, and it prints counts, never mail.
+  It needs no administrator, and it works for the account that runs it. Safe to run again: it skips what is already done. It
+  changes nothing in Gmail.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\setup_email_sorter.ps1
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\setup_email_sorter.ps1 -SignInAgain
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File scripts\setup_email_sorter.ps1 -Stop
 #>
 param(
   [string]$Model = "qwen3.8:27b",
-  [string]$Account = "mail-sorter",
-  [switch]$SignInAgain
+  # A client file from Google that is already on this PC. Without it, the script
+  # waits for one to arrive in Downloads.
+  [string]$ClientFile,
+  [int]$WaitMinutes = 30,
+  [string]$TaskName = "PA-EmailSorter",
+  [switch]$SignInAgain,
+  # Skips the model and Google, for example after the repo moved to another folder.
+  [switch]$ScheduleOnly,
+  # Only takes away the schedule. The data folder and the sign-in stay.
+  [switch]$Stop
 )
 
 # Windows PowerShell 5.1 reads a script without a byte-order mark in the PC's own
 # code page, so this file stays plain ASCII.
 $ErrorActionPreference = "Stop"
 
+$Started = Get-Date
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $Data = Join-Path $env:LOCALAPPDATA "mail"
-$ClientFile = Join-Path $Data "client_secret.json"
+$SavedClient = Join-Path $Data "client_secret.json"
 $SignInFile = Join-Path $Data "gmail_sign_in.json"
-$Downloads = Join-Path $env:USERPROFILE "Downloads"
+$Results = Join-Path $Data "results"
+$Python = Join-Path $RepoRoot "agent\.venv\Scripts\python.exe"
+$PythonNoWindow = Join-Path $RepoRoot "agent\.venv\Scripts\pythonw.exe"
+$Module = "personal_assistant_agent.mail.scheduled"
 
 function Write-Step([string]$Text) {
   Write-Host ""
@@ -46,12 +59,6 @@ function Stop-Setup([string]$Text) {
   exit 1
 }
 
-function Test-Elevated {
-  $me = [Security.Principal.WindowsIdentity]::GetCurrent()
-  $admin = [Security.Principal.WindowsBuiltInRole]::Administrator
-  return ([Security.Principal.WindowsPrincipal]$me).IsInRole($admin)
-}
-
 function Get-MySid {
   return [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 }
@@ -60,8 +67,7 @@ function Get-LocalModels {
   try {
     $tags = Invoke-RestMethod "http://127.0.0.1:11434/api/tags" -TimeoutSec 10
   } catch {
-    Stop-Setup ("no answer from Ollama. Switch to your own account, check that Ollama is " +
-      "running, and come back with Switch user. Signing out would close it.")
+    Stop-Setup "no answer from Ollama. Start it, then run this again."
   }
   return @($tags.models | ForEach-Object { $_.name })
 }
@@ -73,6 +79,14 @@ function Find-Uv {
   $installed = Join-Path $env:USERPROFILE ".local\bin\uv.exe"
   if (Test-Path $installed) { return $installed }
   return $null
+}
+
+function Get-Downloads {
+  # The folder can be moved, to another drive for example.
+  $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+  $moved = (Get-ItemProperty $key -ErrorAction SilentlyContinue)."{374DE290-123F-4565-9164-39C4925E467B}"
+  if ($moved) { return [Environment]::ExpandEnvironmentVariables($moved) }
+  return Join-Path $env:USERPROFILE "Downloads"
 }
 
 function Get-ClientProblem([string]$Path) {
@@ -87,50 +101,52 @@ function Get-ClientProblem([string]$Path) {
 }
 
 function Wait-ForClient {
-  Write-Host "In the browser that opens, signed in only to the Google account whose mail you want sorted:"
+  $downloads = Get-Downloads
+  Write-Host "For the user, in the browser that opens, signed in to the Google account whose mail is to be sorted:"
   Write-Host "  1. Create a new project just for this, and choose Desktop app."
   Write-Host "  2. Read and accept the terms, and continue."
-  Write-Host "  3. Press Download JSON before you close that window. Google shows the secret only once."
-  Write-Host "Waiting for the file in Downloads. Ctrl+C stops, and running this again goes on from here."
+  Write-Host "  3. Press Download JSON before closing that window. Google shows the secret only once."
+  Write-Host "Waiting up to $WaitMinutes minutes for the file in $downloads."
   Start-Process "https://console.cloud.google.com/auth/overview/personal"
-  while ($true) {
-    # Firefox holds the final name with an empty file until the download is complete.
-    $files = @(Get-ChildItem $Downloads -Filter "client_secret*.json" -ErrorAction SilentlyContinue |
-      Where-Object { $_.Length -gt 0 })
+  $limit = (Get-Date).AddMinutes($WaitMinutes)
+  while ((Get-Date) -lt $limit) {
+    # Only files from after the start: an older one can belong to another project, such
+    # as the calendar's. Firefox holds the final name with an empty file until the
+    # download is complete.
+    $files = @(Get-ChildItem $downloads -Filter "client_secret*.json" -ErrorAction SilentlyContinue |
+      Where-Object { $_.Length -gt 0 -and ($_.LastWriteTime -ge $Started -or $_.CreationTime -ge $Started) })
     if ($files.Count -gt 1) {
-      Stop-Setup "Downloads holds more than one client_secret file. Keep the right one and run this again."
+      Stop-Setup "more than one client file arrived. Run this again with -ClientFile and the right one."
     }
-    if ($files.Count -eq 1) {
-      $problem = Get-ClientProblem $files[0].FullName
-      if ($problem) {
-        Stop-Setup "$($files[0].Name) can't be used: $problem. Delete it, make a Desktop app client, and run this again."
-      }
-      Move-Item $files[0].FullName $ClientFile
-      return
-    }
+    if ($files.Count -eq 1) { return $files[0].FullName }
     Start-Sleep -Seconds 2
   }
+  Stop-Setup "no client file arrived. Run this again when there is time, or with -ClientFile if it is saved elsewhere."
 }
 
-# --- Checks, before anything changes ----------------------------------------
-
-if ($env:USERNAME -ne $Account) {
-  Stop-Setup "this is the account '$env:USERNAME'. Switch to '$Account', so that no assistant session can open the mail."
-}
-if (Test-Elevated) {
-  Stop-Setup "this window runs as administrator. Open an ordinary PowerShell window."
+function Test-SignIn {
+  # Its words say what is wrong and quote neither mail nor keys.
+  return (& $Python -m $Module --data $Data --model $Model --check | Out-String).Trim()
 }
 
-Write-Step "The model on this PC"
-$models = Get-LocalModels
-if ($models -notcontains $Model -and $models -notcontains "${Model}:latest") {
-  Stop-Setup "Ollama has no $Model. It has: $($models -join ', '). Add -Model and one of those names."
+if ($Stop) {
+  Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
+  Write-Host "The sorter no longer runs by itself. The mail folder is still at $Data."
+  exit 0
 }
-Write-Host "$Model is there."
+
+if (-not $ScheduleOnly) {
+  Write-Step "The model on this PC"
+  $models = Get-LocalModels
+  if ($models -notcontains $Model -and $models -notcontains "${Model}:latest") {
+    Stop-Setup "Ollama has no $Model. It has: $($models -join ', '). Add -Model and one of those names."
+  }
+  Write-Host "$Model is there."
+}
 
 # --- Program and data folder ------------------------------------------------
 
-Write-Step "uv, which runs the sorter"
+Write-Step "The program"
 $uv = Find-Uv
 if (-not $uv) {
   # In a window of its own, because the installer ends the window it runs in when it fails.
@@ -138,7 +154,9 @@ if (-not $uv) {
   $uv = Find-Uv
   if (-not $uv) { Stop-Setup "uv didn't install. Its own message is above." }
 }
-Write-Host "uv is there."
+& $uv sync --project (Join-Path $RepoRoot "agent") --locked --quiet
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Python)) { Stop-Setup "the repo's packages didn't install." }
+Write-Host "It's installed."
 
 Write-Step "The data folder"
 New-Item -ItemType Directory -Force $Data | Out-Null
@@ -146,53 +164,74 @@ New-Item -ItemType Directory -Force $Data | Out-Null
 $full = "(OI)(CI)F"
 & icacls $Data /inheritance:r /grant:r "*$(Get-MySid):$full" "*S-1-5-18:$full" "*S-1-5-32-544:$full" /Q | Out-Null
 if ($LASTEXITCODE -ne 0) { Stop-Setup "the data folder couldn't be closed to other accounts." }
-Write-Host "It's closed to other standard accounts."
+Write-Host "It's closed to other accounts on this PC."
 
 # --- Google -----------------------------------------------------------------
 
-if ($SignInAgain -and (Test-Path $SignInFile)) { Remove-Item $SignInFile }
+if (-not $ScheduleOnly) {
+  if ($SignInAgain -and (Test-Path $SignInFile)) { Remove-Item $SignInFile }
 
-if (-not (Test-Path $SignInFile)) {
-  if (-not (Test-Path $ClientFile)) {
-    Write-Step "Your Google client"
-    Wait-ForClient
+  if (-not (Test-Path $SignInFile)) {
+    if ($ClientFile -or -not (Test-Path $SavedClient)) {
+      Write-Step "The Google client"
+      $found = if ($ClientFile) { $ClientFile } else { Wait-ForClient }
+      if (-not (Test-Path $found)) { Stop-Setup "there is no file at $found." }
+      $problem = Get-ClientProblem $found
+      if ($problem) { Stop-Setup "$(Split-Path -Leaf $found) can't be used: $problem." }
+      if ($ClientFile) { Copy-Item $found $SavedClient -Force } else { Move-Item $found $SavedClient -Force }
+      Write-Host "It's in the data folder."
+    }
+
+    Write-Step "Sign in to Gmail"
+    Write-Host "For the user: Google should ask only to view email. If it asks for more, close the page."
+    & $uv run --no-project --with google-auth-oauthlib==1.6.0 python (Join-Path $PSScriptRoot "google_oauth_setup.py") `
+      gmail --client-secret $SavedClient --token-out $SignInFile
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $SignInFile)) {
+      Stop-Setup "Gmail isn't signed in. Run this again to retry only that."
+    }
   }
 
-  Write-Step "Gmail API"
-  $project = (Get-Content $ClientFile -Raw | ConvertFrom-Json).installed.project_id
-  Start-Process ("https://console.cloud.google.com/apis/library/gmail.googleapis.com?project=" +
-    [uri]::EscapeDataString("$project"))
-  Read-Host "Press Enable on the page that opens, then press Enter here" | Out-Null
-
-  Write-Step "Sign in to Gmail"
-  Write-Host "Google should ask only to view your email. If it asks for more, close the page."
-  & $uv run --no-project --with google-auth-oauthlib==1.6.0 python (Join-Path $PSScriptRoot "google_oauth_setup.py") `
-    gmail --client-secret $ClientFile --token-out $SignInFile
-  if ($LASTEXITCODE -ne 0 -or -not (Test-Path $SignInFile)) {
-    Stop-Setup "Gmail isn't signed in. Run this again to retry only that."
+  Write-Step "The Gmail API"
+  $answer = Test-SignIn
+  if ($answer -match "status 403") {
+    Write-Host "For the user: press Enable on the page that opens. Waiting up to $WaitMinutes minutes."
+    $project = (Get-Content $SavedClient -Raw | ConvertFrom-Json).installed.project_id
+    Start-Process ("https://console.cloud.google.com/apis/library/gmail.googleapis.com?project=" +
+      [uri]::EscapeDataString("$project"))
+    $limit = (Get-Date).AddMinutes($WaitMinutes)
+    while ($answer -match "status 403" -and (Get-Date) -lt $limit) {
+      Start-Sleep -Seconds 15
+      $answer = Test-SignIn
+    }
   }
-  Write-Host "Now sign out of Google in that browser. The sorter doesn't need it."
+  if ($answer -notmatch "the Gmail sign-in works") {
+    Stop-Setup "$answer. If the sign-in is the problem, run this again with -SignInAgain."
+  }
+  Write-Host "Gmail answers."
 }
 
-# --- First run --------------------------------------------------------------
+# --- Schedule ---------------------------------------------------------------
 
-Write-Step "Sort once"
-Write-Host "This loads the model, so close games and Godot runs first. The first time also installs packages."
-Read-Host "Press Enter to start" | Out-Null
-Push-Location $RepoRoot
-try {
-  & $uv run --project agent --locked python -m personal_assistant_agent.mail.run --data $Data --model $Model
-  $code = $LASTEXITCODE
-} finally {
-  Pop-Location
-}
-if ($code -ne 0) {
-  Write-Host "If Gmail answered with status 403, the Gmail API isn't on yet: enable it, wait a minute, run this again."
-  Write-Host "If the sign-in is the problem, run this again with -SignInAgain."
-  Stop-Setup "the mail wasn't sorted. Everything before this step is done and stays."
-}
+Write-Step "The schedule"
+$arguments = '-m {0} --data "{1}" --model "{2}"' -f $Module, $Data, $Model
+$action = New-ScheduledTaskAction -Execute $PythonNoWindow -Argument $arguments -WorkingDirectory $RepoRoot
+# 2:15, 5:15, 8:15 and so on, which keeps clear of the 7 AM briefing's model.
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddMinutes(135) `
+  -RepetitionInterval (New-TimeSpan -Hours 3) -RepetitionDuration ([TimeSpan]::FromDays(3650))
+# The run stops reading after 45 minutes by itself. This is for one that hangs.
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
+  -ExecutionTimeLimit (New-TimeSpan -Hours 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Force `
+  -Description "Sorts new mail with the model on this PC. Changes nothing in Gmail." | Out-Null
+Write-Host "'$TaskName' runs every three hours, when the graphics card and memory have room."
 
+Write-Step "The first run"
+$first = Join-Path $Results "sorter.txt"
+if (Test-Path $first) { Remove-Item $first }
+Start-ScheduledTask -TaskName $TaskName
+$limit = (Get-Date).AddMinutes(10)
+while (-not (Test-Path $first) -and (Get-Date) -lt $limit) { Start-Sleep -Seconds 2 }
+if (-not (Test-Path $first)) { Stop-Setup "the first run has left no result after 10 minutes." }
+Get-Content $first | Write-Host
 Write-Host ""
-Write-Host "Done. Those counts are safe to share. If one of those lines starts with 'problem', run this again."
-Write-Host "Last check, back in your own account: this should say that access is denied."
-Write-Host "  dir `"$Data`""
+Write-Host "Done. The comparison and the survey follow in the same run. Counts are in $Results"

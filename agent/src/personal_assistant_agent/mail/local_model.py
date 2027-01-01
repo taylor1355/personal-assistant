@@ -138,8 +138,10 @@ class LocalModel:
                 return entry
         return None
 
-    def check_local(self) -> None:
-        """Make sure Ollama stores this model here. Sends nothing, not even its name.
+    def check_local(self) -> int:
+        """Make sure Ollama stores this model here, and return the size of its weights.
+
+        Sends nothing, not even the model's name.
 
         Asking Ollama to describe the model isn't enough: for a cloud name, it
         passes that question on too, and the answer need not say so.
@@ -155,7 +157,7 @@ class LocalModel:
                 size = entry.get("size")
                 if not isinstance(size, int) or size < _MIN_WEIGHT_BYTES:
                     raise NotLocalError(f"Ollama has no weights for {self.model} on this PC")
-                return
+                return size
         raise LocalModelError(f"Ollama has no model called {self.model} on this PC")
 
     def unload(self) -> None:

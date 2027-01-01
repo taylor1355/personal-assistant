@@ -79,11 +79,13 @@ def gmail() -> FakeGmail:
     )
 
 
-def test_first_run_writes_the_labels_to_fill_in_and_names_none(data: Path, gmail: FakeGmail):
-    with pytest.raises(SetupError) as caught:
-        side_by_side.compare_once(data, gmail)
-    assert "labels.yaml" in str(caught.value)
-    assert "secret" not in str(caught.value)
+def test_first_run_reads_the_labels_by_their_names(data: Path, gmail: FakeGmail):
+    lines = side_by_side.compare_once(data, gmail)
+    assert lines[:2] == [
+        "labels stand for: needs_reply, newsletter, receipt",
+        "given a category by both: 2",
+    ]
+    assert "secret" not in "".join(lines)
     assert yaml.safe_load((data / side_by_side.LABELS_FILE).read_text(encoding="utf-8")) == {
         "Newsletter": "newsletter",
         "Receipts": "receipt",
@@ -93,8 +95,8 @@ def test_first_run_writes_the_labels_to_fill_in_and_names_none(data: Path, gmail
 
 
 def test_compares_as_counts_and_keeps_the_senders_in_the_folder(data: Path, gmail: FakeGmail):
-    side_by_side.write_labels(data / side_by_side.LABELS_FILE, gmail.labels())
     assert side_by_side.compare_once(data, gmail) == [
+        "labels stand for: needs_reply, newsletter, receipt",
         "given a category by both: 2",
         "agreed: 1 (50%)",
         "  marketing here, newsletter there: 1",
@@ -143,8 +145,8 @@ def test_guess_only_takes_names_that_say_it(label: str, meaning: side_by_side.Me
 
 @pytest.mark.parametrize(
     "content",
-    ["{secret", "secret", "secret: nonsense", "secret: null", ""],
-    ids=["not-yaml", "not-a-map", "bad-value", "nothing-filled-in", "empty"],
+    ["{secret", "secret", "secret: nonsense", ""],
+    ids=["not-yaml", "not-a-map", "bad-value", "empty"],
 )
 def test_unusable_labels_file_is_never_quoted(tmp_path: Path, content: str):
     path = tmp_path / side_by_side.LABELS_FILE
@@ -152,6 +154,11 @@ def test_unusable_labels_file_is_never_quoted(tmp_path: Path, content: str):
     with pytest.raises(SetupError) as caught:
         side_by_side.load_labels(path)
     assert "secret" not in str(caught.value)
+
+
+def test_labels_that_say_nothing_leave_nothing_to_compare(data: Path):
+    with pytest.raises(SetupError, match="doesn't say yet"):
+        side_by_side.compare_once(data, FakeGmail({"secret-club": ["same"]}))
 
 
 def test_nothing_sorted_yet(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
@@ -173,5 +180,5 @@ def test_main_prints_the_counts(
     side_by_side.write_labels(data / side_by_side.LABELS_FILE, gmail.labels())
     assert side_by_side.main(["--data", str(data)]) == 0
     out = capsys.readouterr().out
-    assert out.startswith("given a category by both: 2\n")
+    assert "given a category by both: 2\n" in out
     assert "@" not in out

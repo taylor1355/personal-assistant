@@ -188,6 +188,8 @@ def _hides(verdict: Verdict) -> bool:
 
 
 def _service_lines(plan: Plan, drawn: Sequence[Reading]) -> list[str]:
+    if not plan.labels:
+        return ["", "your current service: none of its labels says what it stands for"]
     given = Counter({category.value: n for category, n in plan.service.items()})
     none = plan.received - given.total() - plan.service_several
     counts = [*given.most_common(), ("several", plan.service_several), ("no category", none)]

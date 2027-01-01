@@ -1,12 +1,12 @@
 """One-time Google sign-in for READ-ONLY access, one service per token.
 
-Gmail (the email sorter, docs/EMAIL_SORTER.md). Run it yourself, at the PC. It opens the
-browser, you approve, and it saves the sign-in without showing it:
+Gmail (the email sorter, docs/EMAIL_SORTER.md; setup_email_sorter.ps1 runs it). It opens
+the browser on the PC, the user approves, and it saves the sign-in without showing it:
 
   python google_oauth_setup.py gmail --client-secret <path> --token-out <path>
 
-Never let an assistant session run this one or see its files: whoever holds the
-saved sign-in can read all your mail.
+An assistant session may run it, but must never open the two files: whoever holds the
+saved sign-in can read all the mail, from anywhere.
 
 Calendar, cross-device friendly (no localhost browser needed):
 
@@ -31,7 +31,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from google.oauth2.credentials import Credentials
-from google_auth_oauthlib.flow import Flow, InstalledAppFlow
+from google_auth_oauthlib.flow import Flow, InstalledAppFlow, WSGITimeoutError
 
 SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"]
 GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
@@ -92,9 +92,12 @@ def _granted_exactly(creds: Credentials, scopes: list[str]) -> bool:
 
 def _gmail(client_secret: Path, token_out: Path) -> None:
     flow = InstalledAppFlow.from_client_secrets_file(str(client_secret), scopes=GMAIL_SCOPES)
-    creds = flow.run_local_server(
-        host="127.0.0.1", port=0, access_type="offline", prompt="consent", open_browser=True
-    )
+    try:
+        creds = flow.run_local_server(
+            host="127.0.0.1", port=0, access_type="offline", prompt="consent", timeout_seconds=1800
+        )
+    except WSGITimeoutError:
+        raise SystemExit("Nobody allowed the sign-in within half an hour.") from None
     if not _granted_exactly(creds, GMAIL_SCOPES) or not creds.refresh_token:
         raise SystemExit("Google granted something other than read-only mail. Nothing was saved.")
     token_out.parent.mkdir(parents=True, exist_ok=True)
