@@ -653,9 +653,12 @@ async function setPriority(args: string[]) {
 // Fixed here and not an argument: an assistant that could name a project could put
 // an issue in any of them, also in one that something else acts on.
 const LIFE_TASKS_PROJECT = "Personal";
+// The steps of the team's estimate scale that pa_mcp offers.
+const ESTIMATES = [1, 2, 3, 5, 8];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-// Python mirror: tools/linear_cli.py :: LinearClient.create_life_task
+// Python mirror: agent/src/personal_assistant_agent/tools/linear_cli.py ::
+// LinearClient.create_life_task
 interface LifeTaskInput {
   title: string;
   description?: string;
@@ -688,6 +691,9 @@ async function createLifeTask() {
   if (data.dueDate !== undefined && !isRealDate(data.dueDate)) {
     refuse(`"${data.dueDate}" is not a date like 2027-01-31.`);
   }
+  if (data.estimate !== undefined && !ESTIMATES.includes(data.estimate)) {
+    refuse(`${data.estimate} is not an estimate. Use one of ${ESTIMATES.join(", ")}.`);
+  }
 
   const { team, project } = await findTeamProject(LIFE_TASKS_PROJECT);
   if (!project) return refuse(`Team ${TEAM_KEY} has no "${LIFE_TASKS_PROJECT}" project.`);
@@ -706,7 +712,9 @@ async function createLifeTask() {
   const stateMap = await getStates(team.id);
   const stateName = data.state || "Todo";
   const stateId = stateMap[stateName];
-  if (!stateId) refuse(`Unknown state "${stateName}". Use: ${Object.keys(stateMap).join(", ")}.`);
+  if (!stateId) {
+    return refuse(`Unknown state "${stateName}". Use: ${Object.keys(stateMap).join(", ")}.`);
+  }
 
   const { labelIds, unknown } = await resolveLabels(data.labels || []);
   const result = await client.createIssue({
@@ -716,7 +724,7 @@ async function createLifeTask() {
     description: data.description || "",
     priority: data.priority ?? 0,
     labelIds,
-    ...(stateId !== undefined ? { stateId } : {}),
+    stateId,
     ...(data.dueDate !== undefined ? { dueDate: data.dueDate } : {}),
     ...(data.estimate !== undefined ? { estimate: data.estimate } : {}),
     ...(parentId !== undefined ? { parentId } : {}),
@@ -994,7 +1002,7 @@ interface LabelSpec {
   name: string;
   description: string;
   color: string;
-  group: "type" | "strategic" | "subsystem";
+  group: "type" | "strategic" | "subsystem" | "context";
 }
 
 // Personal-assistant label taxonomy. See docs/LINEAR_CONVENTIONS.md.
@@ -1021,6 +1029,14 @@ const LABELS: LabelSpec[] = [
   // Track — discriminates work-on-the-system from work-the-system-does.
   { name: "track-build", description: "Building the assistant (dev work, agent itself)", color: "#0891b2", group: "strategic" },
   { name: "track-use", description: "Using the assistant (operational work it does for the user)", color: "#65a30d", group: "strategic" },
+  // Context — where a life-task gets done.
+  { name: "@call", description: "Needs a phone call", color: "#a855f7", group: "context" },
+  { name: "@online", description: "Done at a computer or phone", color: "#a855f7", group: "context" },
+  { name: "@home", description: "Done at home", color: "#a855f7", group: "context" },
+  { name: "@errand", description: "Done while out", color: "#a855f7", group: "context" },
+  { name: "@deep-work", description: "Needs a long quiet stretch", color: "#a855f7", group: "context" },
+  { name: "@anywhere", description: "Done anywhere", color: "#a855f7", group: "context" },
+  { name: "waiting-for", description: "Someone else has the next move", color: "#a855f7", group: "context" },
   // Subsystem — for dev-typed issues against this repo.
   { name: "agent", description: "agent/ — Python NeMo-based core", color: "#475569", group: "subsystem" },
   { name: "executor", description: "executor/ — Go service applying proposals", color: "#475569", group: "subsystem" },
