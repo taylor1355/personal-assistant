@@ -233,6 +233,51 @@ def test_html_only_mail_keeps_visible_text_without_scripts_or_links():
     assert parse(body=html, kind="text/html").text == "Hi there\nClick"
 
 
+STYLES = "<style>" + ".row { margin: 0; padding: 0; }" * 300 + "</style>"
+
+
+@pytest.mark.parametrize(
+    "start", ["<!doctype html><html>", "<HTML lang='en'>", "<?xml version='1'?>\n<html>"]
+)
+def test_page_source_in_the_plain_part_is_read_as_a_page(start: str):
+    page = f"{start}<head>{STYLES}</head><body><p>Your summary is ready.</p></body></html>"
+    assert parse(body=page).text == "Your summary is ready."
+
+
+def test_plain_mail_about_html_is_left_alone():
+    text = "Use <b>bold</b> here. <html> goes at the top."
+    assert parse(body=text).text == text
+    assert parse(body="<html>").text == "<html>", "better than nothing"
+
+
+def text_of_both(plain: str, html: str) -> str:
+    body = (
+        f"--b\r\nContent-Type: text/plain\r\n\r\n{plain}\r\n"
+        f"--b\r\nContent-Type: text/html\r\n\r\n{html}\r\n--b--\r\n"
+    )
+    return parse(body=body, kind="multipart/alternative; boundary=b").text
+
+
+def test_html_is_read_when_the_plain_part_leaves_the_message_out():
+    offer = "Standing desks from $199 this week. " * 20
+    links = " ".join(f"https://click.desknook.example/{i}?u={'x' * 400}" for i in range(2))
+    for plain in ("Leave this list | Policy", f"Leave this list {links}"):
+        assert text_of_both(plain, offer).startswith("Standing desks"), plain
+    assert text_of_both("See you at 6", "<p>See you at <b>6</b>!</p>") == "See you at 6"
+
+
+def test_long_links_are_cut_to_their_host():
+    long = f"https://click.shop.example/ls?upn={'x' * 900}"
+    body = "\r\n".join([f"Look ({long})"] * 10 + ["The point. https://shop.example/help"])
+    text = parse(body=body).text
+    assert text.count("Look (https://click.shop.example/...)") == 10
+    assert text.endswith("The point. https://shop.example/help")
+    hidden = f"https://bank.example@evil.example/{'x' * 90}"
+    assert parse(body=hidden).text == "https://bank.example@evil.example/..."
+    padded = parse(body=f"https://accounts.bank.example.{'a' * 300}.evil.example/login").text
+    assert padded.endswith("a.evil.example/...") and "bank.example" not in padded
+
+
 def test_unclosed_head_does_not_hide_the_message():
     assert parse(body="<head><body>Hello", kind="text/html").text == "Hello"
 
