@@ -346,6 +346,82 @@ async function projectStates(projectName: string) {
   }
 }
 
+// --- Jobs for the PC (docs/PC_JOBS.md) ---
+
+const JOBS_PROJECT = "PC jobs";
+
+// One JSON object per line. Python mirror: pc_jobs/queue.py :: QueuedJob — the
+// field names must stay in sync.
+interface QueuedJobLine {
+  identifier: string;
+  title: string;
+  createdAt: string;
+  // "me" is the person whose key this is. A bot, or an issue that came in through
+  // mail, Slack or GitHub, is never "me", even when Linear also names a creator.
+  madeBy: "me" | "a bot" | "an integration" | "someone else";
+}
+
+async function queuedJobs() {
+  const query = `
+    query QueuedJobs($team: String!, $project: String!) {
+      viewer { id }
+      issues(
+        first: 50
+        orderBy: createdAt
+        filter: {
+          team: { key: { eq: $team } }
+          project: { name: { eq: $project } }
+          state: { type: { in: ["triage", "backlog", "unstarted"] } }
+        }
+      ) {
+        nodes {
+          identifier
+          title
+          createdAt
+          integrationSourceType
+          creator { id }
+          botActor { id }
+          externalUserCreator { id }
+        }
+      }
+    }`;
+  type QueuedJobsData = {
+    viewer: { id: string };
+    issues: {
+      nodes: Array<{
+        identifier: string;
+        title: string;
+        createdAt: string;
+        integrationSourceType: string | null;
+        creator: { id: string } | null;
+        botActor: { id: string | null } | null;
+        externalUserCreator: { id: string } | null;
+      }>;
+    };
+  };
+  const res = await client.client.rawRequest<
+    QueuedJobsData,
+    { team: string; project: string }
+  >(query, { team: TEAM_KEY, project: JOBS_PROJECT });
+  if (res.errors?.length || !res.data) {
+    throw new Error(`queuedJobs query failed: ${JSON.stringify(res.errors)}`);
+  }
+  const me = res.data.viewer.id;
+  for (const n of res.data.issues.nodes) {
+    let madeBy: QueuedJobLine["madeBy"] = "me";
+    if (n.botActor !== null) madeBy = "a bot";
+    else if (n.integrationSourceType !== null) madeBy = "an integration";
+    else if (n.externalUserCreator !== null || n.creator?.id !== me) madeBy = "someone else";
+    const line: QueuedJobLine = {
+      identifier: n.identifier,
+      title: n.title,
+      createdAt: n.createdAt,
+      madeBy,
+    };
+    console.log(JSON.stringify(line));
+  }
+}
+
 async function issueInfo(identifier: string) {
   const issue = await findByIdentifier(identifier);
   if (!issue) {
@@ -937,6 +1013,9 @@ async function main() {
       break;
     case "project-states":
       await projectStates(args.join(" "));
+      break;
+    case "queued-jobs":
+      await queuedJobs();
       break;
     case "issue":
       await issueInfo(args[0]!);
