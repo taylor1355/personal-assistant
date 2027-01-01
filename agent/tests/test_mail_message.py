@@ -274,6 +274,8 @@ def test_long_links_are_cut_to_their_host():
     assert text.endswith("The point. https://shop.example/help")
     hidden = f"https://bank.example@evil.example/{'x' * 90}"
     assert parse(body=hidden).text == "https://bank.example@evil.example/..."
+    padded = parse(body=f"https://accounts.bank.example.{'a' * 300}.evil.example/login").text
+    assert padded.endswith("a.evil.example/...") and "bank.example" not in padded
 
 
 def test_unclosed_head_does_not_hide_the_message():

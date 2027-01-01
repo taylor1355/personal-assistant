@@ -43,9 +43,12 @@ _ONE_CLICK_HEADERS = frozenset({"list-unsubscribe", "list-unsubscribe-post"})
 _HTML_SOURCE = re.compile(
     r"(?:<\?xml[^>]*>\s*)?<(?:!doctype\s+html|html|head|body)\b", re.IGNORECASE
 )
-# A link, split after its host. Tracking links run to hundreds of characters.
-_LINK = re.compile(r"(https?://[^\s/?#<>\"'()\[\]]{1,100})[^\s<>\"'()\[\]]*", re.IGNORECASE)
+# A link, split around its host. Tracking links run to hundreds of characters.
+_LINK = re.compile(
+    r"(https?://)([^\s/?#<>\"'()\[\]]+)[^\s<>\"'()\[\]]*", re.IGNORECASE
+)
 _MAX_LINK_CHARS = 60
+_MAX_HOST_CHARS = 100
 # "Your mail program can't show this message" is a plain part that says nothing.
 _THIN_FACTOR = 5
 _FULL_HTML_CHARS = 500
@@ -332,7 +335,13 @@ def _plain_text(text: str) -> str:
 
 def _short_link(link: re.Match[str]) -> str:
     """A long link cut to its host, which still says where it leads."""
-    return link[0] if len(link[0]) <= _MAX_LINK_CHARS else f"{link[1]}/..."
+    if len(link[0]) <= _MAX_LINK_CHARS:
+        return link[0]
+    scheme, host = link[1], link[2]
+    # The end of a host says whose it is, so a long one loses its start.
+    if len(host) > _MAX_HOST_CHARS:
+        host = f"...{host[-_MAX_HOST_CHARS:]}"
+    return f"{scheme}{host}/..."
 
 
 def html_text(html: str) -> str:
