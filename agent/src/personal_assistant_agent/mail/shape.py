@@ -19,11 +19,8 @@ from personal_assistant_agent.mail.message import (
     UnsubscribeKind,
     body_parts,
     html_text,
+    leaves_most_out,
 )
-
-# "Your mail program can't show this message" is a plain part that says nothing.
-_THIN_FACTOR = 5
-_FULL_HTML_CHARS = 500
 
 _BULK_PRECEDENCE = frozenset({"bulk", "junk", "list"})
 _MACHINE_ADDRESS = re.compile(r"no[-_.]?reply|do[-_.]?not[-_.]?reply|notifications?|mailer")
@@ -58,7 +55,7 @@ class Shape(BaseModel):
     language: Language
     plain_part: bool
     html_part: bool
-    thin_plain: bool  # the sorter read a plain part that says far less than the HTML
+    thin_plain: bool  # the plain part says far less than the HTML, which the sorter reads
     in_conversation: bool
     automated: bool
     calendar_file: bool
@@ -78,7 +75,7 @@ def shape_of(raw: bytes, message: MailMessage) -> Shape:
         language=language_of(message.text),
         plain_part=bool(plain),
         html_part=bool(seen),
-        thin_plain=0 < len(plain) * _THIN_FACTOR < len(seen) and len(seen) >= _FULL_HTML_CHARS,
+        thin_plain=bool(plain) and leaves_most_out(plain, seen),
         in_conversation="In-Reply-To" in msg or "References" in msg,
         automated=_is_automated(msg, message.sender),
         calendar_file=any(calendar),

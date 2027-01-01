@@ -39,6 +39,16 @@ _MAX_AUTH_CHARS = 8000
 
 _ONE_CLICK_VALUE = "list-unsubscribe=one-click"
 _ONE_CLICK_HEADERS = frozenset({"list-unsubscribe", "list-unsubscribe-post"})
+# Some senders put the source of their web page into the plain part.
+_HTML_SOURCE = re.compile(
+    r"(?:<\?xml[^>]*>\s*)?<(?:!doctype\s+html|html|head|body)\b", re.IGNORECASE
+)
+# A link, split after its host. Tracking links run to hundreds of characters.
+_LINK = re.compile(r"(https?://[^\s/?#<>\"'()\[\]]{1,100})[^\s<>\"'()\[\]]*", re.IGNORECASE)
+_MAX_LINK_CHARS = 60
+# "Your mail program can't show this message" is a plain part that says nothing.
+_THIN_FACTOR = 5
+_FULL_HTML_CHARS = 500
 # Zero-width and direction-changing characters, used to hide or reorder text.
 _INVISIBLE = re.compile("[\u00ad\u034f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
 _COMMENT = re.compile(r"\([^()]*\)")
@@ -281,9 +291,18 @@ def is_public_https(url: str) -> bool:
 
 
 def _body_text(msg: Message) -> str:
-    """The readable text: the plain part when it says something, else the HTML."""
+    """The readable text: the plain part when it holds the message, else the HTML."""
     plain, html = body_parts(msg)
-    return plain or html_text(html)
+    seen = html_text(html)
+    return seen if not plain or leaves_most_out(plain, seen) else plain
+
+
+def leaves_most_out(plain: str, seen: str) -> bool:
+    """Whether the plain part says far less than a reader sees in the HTML.
+
+    Some senders write the message in the HTML only, and a footer in the plain part.
+    """
+    return len(seen) >= _FULL_HTML_CHARS and len(plain) * _THIN_FACTOR < len(seen)
 
 
 def body_parts(msg: Message) -> tuple[str, str]:
@@ -300,7 +319,20 @@ def body_parts(msg: Message) -> tuple[str, str]:
             plain.append(_part_text(part))
         elif kind == "text/html":
             html.append(_part_text(part))
-    return _squash("\n".join(plain)), "\n".join(html)
+    return _plain_text("\n".join(plain)), "\n".join(html)
+
+
+def _plain_text(text: str) -> str:
+    """The plain part as a reader needs it: no page source, and no long links."""
+    text = _squash(text)
+    if _HTML_SOURCE.match(text):
+        text = html_text(text) or text
+    return _LINK.sub(_short_link, text)
+
+
+def _short_link(link: re.Match[str]) -> str:
+    """A long link cut to its host, which still says where it leads."""
+    return link[0] if len(link[0]) <= _MAX_LINK_CHARS else f"{link[1]}/..."
 
 
 def html_text(html: str) -> str:
