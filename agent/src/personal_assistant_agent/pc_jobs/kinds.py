@@ -25,6 +25,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from personal_assistant_agent import mail
 from personal_assistant_agent.pc_jobs.queue import JobFailedError
 
 # The task and the folder that the email sorter's setup makes (docs/EMAIL_SORTER.md).
@@ -140,7 +141,9 @@ def update(pc: Pc) -> list[str]:
     lines = [f"updated: {before[:7]} to {after[:7]}"]
     if "agent/uv.lock" in changed:
         synced = pc.run("uv", "sync", "--project", "agent", "--locked", "--quiet", minutes=15)
-        lines.append("packages: updated" if synced.returncode == 0 else "packages: NOT updated")
+        # Windows doesn't let go of packages that a running program has open.
+        failed = "packages: NOT updated. Restart the assistant, then run uv sync by hand"
+        lines.append("packages: updated" if synced.returncode == 0 else failed)
     if "tools/linear-pm/package-lock.json" in changed:
         lines.append("the Linear tool's packages changed too: they need npm ci by hand")
     if any(name.startswith(("pa_mcp/", "agent/src/")) for name in changed):
@@ -195,15 +198,32 @@ def sort_mail(pc: Pc) -> list[str]:
 
 
 def mail_counts(pc: Pc) -> list[str]:
-    """What the sorter's last run left. Those files hold counts only, by design."""
+    """What the sorter's last run left: counts, by design, and checked again here."""
     files = sorted(pc.mail_results.glob("*.txt"))
     if not files:
         raise JobFailedError("the email sorter has left no results yet")
+    known = _sorter_words()
     lines: list[str] = []
     for file in files:
-        text = file.read_text(encoding="utf-8")[:_MAX_RESULT_CHARS]
-        lines += [f"== {file.stem}", *text.splitlines(), ""]
+        text = file.read_text(encoding="utf-8")[:_MAX_RESULT_CHARS].splitlines()
+        shown = [line for line in text if _is_ours(line, known)]
+        held = len(text) - len(shown)
+        lines += [f"== {file.stem}", *shown, *([f"held back: {held} lines"] if held else []), ""]
     return lines
+
+
+def _sorter_words() -> set[str]:
+    """Every word in the sorter's own code. What it prints is made of these and numbers."""
+    code = "".join(f.read_text(encoding="utf-8") for f in Path(mail.__file__).parent.glob("*.py"))
+    return set(re.findall(r"[a-z]+", code.lower()))
+
+
+def _is_ours(line: str, known: set[str]) -> bool:
+    """Whether the line can't hold a name, an address or a subject from someone's mail."""
+    if re.fullmatch(r"model: [\w.:-]{1,60}", line):
+        return True
+    words = re.findall(r"[^\W\d_]+", line.lower())
+    return "@" not in line and all(word in known for word in words)
 
 
 KINDS: Mapping[str, Callable[[Pc], list[str]]] = {

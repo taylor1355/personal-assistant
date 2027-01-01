@@ -109,9 +109,11 @@ def test_too_many_in_a_day_wait(
     go: Callable[[FakeBoard], int], monkeypatch: pytest.MonkeyPatch
 ):
     monkeypatch.setattr(queue, "MAX_PER_DAY", 2)
-    board = FakeBoard(*(line(f"PA-{n}", "tests") for n in range(3)))
+    refused = [line(f"PA-{n}", "tests", made_by="a bot", hours_ago=2) for n in range(5)]
+    board = FakeBoard(*refused, *(line(f"PA-{n}", "tests") for n in range(5, 8)))
+    # What is refused doesn't use up the day.
     assert go(board) == 2
-    assert len(board.comments) == 2
+    assert list(board.states.values()) == ["Canceled"] * 5 + ["Done"] * 2
 
 
 def test_a_fault_is_reported_without_its_words(go: Callable[[FakeBoard], int]):

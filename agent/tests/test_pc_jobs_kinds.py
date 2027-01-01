@@ -1,6 +1,7 @@
 """What each kind of job does, with a stand-in for the PC."""
 from __future__ import annotations
 
+import logging
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -9,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from personal_assistant_agent.pc_jobs import kinds
+from personal_assistant_agent.pc_jobs import kinds, run
 from personal_assistant_agent.pc_jobs.kinds import KINDS, Pc
 from personal_assistant_agent.pc_jobs.queue import JobFailedError
 from personal_assistant_agent.pc_jobs.run import linear_key
@@ -156,9 +157,20 @@ def test_mail_jobs(tmp_path: Path):
     with pytest.raises(JobFailedError, match="no results yet"):
         kinds.mail_counts(pc)
     pc.mail_results.mkdir(parents=True)
-    (pc.mail_results / "sorter.txt").write_text("sorted: 2\n", encoding="utf-8")
+    (pc.mail_results / "sorter.txt").write_text(
+        "model: qwen3.8:27b\nsorted: 2 (0 by rules, 2 by the model)\n"
+        "  receipt: under 5 | 3\nDinner with Zsuzsanna\npal@x.example\n",
+        encoding="utf-8",
+    )
     (pc.mail_results / "disagreements.part").write_text("secret", encoding="utf-8")
-    assert kinds.mail_counts(pc) == ["== sorter", "sorted: 2", ""]
+    assert kinds.mail_counts(pc) == [
+        "== sorter",
+        "model: qwen3.8:27b",
+        "sorted: 2 (0 by rules, 2 by the model)",
+        "  receipt: under 5 | 3",
+        "held back: 2 lines",
+        "",
+    ]
 
 
 def test_no_kind_deletes_or_asks_for_an_administrator():
@@ -166,6 +178,20 @@ def test_no_kind_deletes_or_asks_for_an_administrator():
     for word in ("runas", "remove-item", "rmtree", "unlink(", "reg add", "--force", "reset"):
         assert word not in source, word
     assert set(KINDS) == {"status", "tests", "update", "restart", "sort-mail", "mail-counts"}
+
+
+def test_a_fault_reaches_the_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(run, "linear_key", lambda env: "made-up")
+    monkeypatch.setattr(run, "LinearClient", lambda **options: None)
+    monkeypatch.setattr(logging.root, "handlers", [])
+    (tmp_path / "pc-jobs").mkdir()
+    (tmp_path / "pc-jobs" / "taken.json").write_text("{broken", encoding="utf-8")
+    with pytest.raises(ValueError):
+        run.main()
+    for handler in logging.root.handlers:
+        handler.close()
+    assert "stopped by a fault" in (tmp_path / "pc-jobs" / "log.txt").read_text("utf-8")
 
 
 def test_linear_key_is_read_from_the_env_file(tmp_path: Path):

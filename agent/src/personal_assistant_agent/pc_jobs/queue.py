@@ -43,6 +43,13 @@ class QueuedJob(BaseModel):
     made_by: Literal["me", "a bot", "an integration", "someone else"] = Field(alias="madeBy")
 
 
+class _Taken(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    at: AwareDatetime
+    ran: bool
+
+
 class Board(Protocol):
     """The part of ``LinearClient`` that the queue uses."""
 
@@ -54,7 +61,7 @@ class Board(Protocol):
 
 
 class Record:
-    """When each job was taken, in a file on the PC.
+    """Which jobs were taken, and when each one that ran did, in a file on the PC.
 
     Linear alone can't say: moving a finished job back to "Todo" must not run it again.
     """
@@ -62,20 +69,21 @@ class Record:
     def __init__(self, path: Path) -> None:
         self._path = path
         taken = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-        self._taken = TypeAdapter(dict[str, AwareDatetime]).validate_python(taken)
+        self._taken = TypeAdapter(dict[str, _Taken]).validate_python(taken)
 
     def __contains__(self, identifier: str) -> bool:
         return identifier in self._taken
 
-    def since(self, moment: datetime) -> int:
-        return sum(at >= moment for at in self._taken.values())
+    def ran_since(self, moment: datetime) -> int:
+        return sum(job.at >= moment and job.ran for job in self._taken.values())
 
-    def add(self, identifier: str, now: datetime) -> None:
-        kept = {i: at for i, at in self._taken.items() if at >= now - _KEEP_RECORD}
-        self._taken = {**kept, identifier: now}
+    def add(self, identifier: str, now: datetime, ran: bool) -> None:
+        kept = {i: job for i, job in self._taken.items() if job.at >= now - _KEEP_RECORD}
+        self._taken = {**kept, identifier: _Taken(at=now, ran=ran)}
         unfinished = self._path.with_suffix(".part")
         unfinished.write_text(
-            json.dumps({i: at.isoformat() for i, at in self._taken.items()}), encoding="utf-8"
+            json.dumps({i: job.model_dump(mode="json") for i, job in self._taken.items()}),
+            encoding="utf-8",
         )
         os.replace(unfinished, self._path)
 
@@ -112,16 +120,17 @@ def work_through(
         now = clock()
         if job.identifier in record:
             continue
-        if record.since(now - timedelta(days=1)) >= MAX_PER_DAY:
-            logger.warning("%d jobs in a day, so the rest wait", MAX_PER_DAY)
-            break
-        # Before it runs: a job that takes the PC down must not start again after it.
-        record.add(job.identifier, now)
         reason = refusal(job, kinds, now)
         if reason:
+            record.add(job.identifier, now, ran=False)
             logger.warning("%s didn't run: %s", job.identifier, reason)
             _answer(board, job, "Canceled", [f"Didn't run: {reason}."])
             continue
+        if record.ran_since(now - timedelta(days=1)) >= MAX_PER_DAY:
+            logger.warning("%d jobs in a day, so the rest wait", MAX_PER_DAY)
+            break
+        # Before it runs: a job that takes the PC down must not start again after it.
+        record.add(job.identifier, now, ran=True)
         logger.info("%s: %s", job.identifier, job.title)
         ran += 1
         try:

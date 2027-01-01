@@ -34,21 +34,23 @@ def linear_key(env_file: Path) -> str:
 
 
 def main() -> int:
+    folder = local_app_data() / "pc-jobs"
+    folder.mkdir(exist_ok=True)
+    handler = RotatingFileHandler(
+        folder / "log.txt", maxBytes=500_000, backupCount=2, encoding="utf-8"
+    )
+    logging.basicConfig(level=logging.INFO, handlers=[handler], format="%(asctime)s %(message)s")
     try:
-        folder = local_app_data() / "pc-jobs"
-        folder.mkdir(exist_ok=True)
-        handler = RotatingFileHandler(
-            folder / "log.txt", maxBytes=500_000, backupCount=2, encoding="utf-8"
-        )
-        logging.basicConfig(
-            level=logging.INFO, handlers=[handler], format="%(asctime)s %(message)s"
-        )
         board = LinearClient(repo_root=REPO, api_key=linear_key(REPO / ".env"))
         pc = Pc(REPO, local_app_data())
         work_through(board, Record(folder / "taken.json"), on(pc))
     except (JobFailedError, LinearError) as exc:
         logger.error("stopped: %s", exc)
         return 1
+    except Exception:
+        # The task has no window, so the log is the only place where this can show.
+        logger.exception("stopped by a fault")
+        raise
     return 0
 
 
