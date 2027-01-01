@@ -15,75 +15,35 @@ Whoever can open the data folder can read all the mail. So the sorter gets a Win
 
 ## Setup
 
-Do these yourself, not through an assistant session. It takes one sitting.
-
-**In your own account**
+Do this yourself, not through an assistant session. Your part is the Windows account, a Google client and the sign-in. A script does the rest. It takes one sitting, and nothing in Gmail changes.
 
 1. **Make the account.** Open Settings > Accounts > Other users > Add account. Choose "I don't have this person's sign-in information", then "Add a user without a Microsoft account". Name it `mail-sorter`. Leave it a standard user, and give it a password that you don't save where sessions can read it.
 2. **Check that Ollama is running,** then switch to the new account with Start > your picture > Switch user, or lock the screen and pick it there. Don't sign out: Ollama runs in your account, and [signing out closes it](https://support.microsoft.com/accounts-billing/security/user-account-access-in-windows), while switching leaves it running.
-
-**As `mail-sorter`**
-
-3. **Check that it can reach Ollama.** In PowerShell, this should list your models:
-
-   ```powershell
-   (Invoke-RestMethod http://127.0.0.1:11434/api/tags).models.name
-   ```
-
-4. **Install uv and get the code:**
-
-   ```powershell
-   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-   ```
-
-   Close PowerShell and open it again, so that it finds `uv`. Then:
+3. **As `mail-sorter`, start the script.** In an ordinary PowerShell window, not as administrator:
 
    ```powershell
    cd $env:USERPROFILE
    git clone https://github.com/taylor1355/personal-assistant.git
    cd personal-assistant
-   mkdir "$env:LOCALAPPDATA\mail"
+   powershell -ExecutionPolicy Bypass -File scripts\setup_email_sorter.ps1
    ```
 
-   If it says that `git` isn't found, install Git for Windows for all users and open PowerShell again. Run every later command in this folder.
+   If it says that `git` isn't found, install Git for Windows for all users and open PowerShell again.
 
-5. **Make a Google client for the sorter.** Give it a project of its own, not the calendar's. Google's [Personal mode](https://support.google.com/cloud/answer/15544987) fits: only your account can use it, and its sign-in doesn't end after 7 days as it does in a project in "Testing".
-   1. In the browser, sign in to the Google account whose mail you want sorted, and to no other.
-   2. Open <https://console.cloud.google.com/auth/overview/personal>. Create a new project, choose "Desktop app", read and accept the terms, and continue.
-   3. Press "Download JSON" before you close the window. Google shows the secret only once.
-   4. In the same project, find "Gmail API" in the API library and enable it.
-   5. Move the file out of Downloads:
-
-      ```powershell
-      Move-Item "$env:USERPROFILE\Downloads\client_secret*.json" "$env:LOCALAPPDATA\mail\client_secret.json"
-      ```
-
-6. **Sign in to Gmail.** This opens the browser and saves the sign-in without showing it. Google should ask only to view your email:
-
-   ```powershell
-   uv run --no-project --with google-auth-oauthlib python scripts\google_oauth_setup.py gmail `
-     --client-secret "$env:LOCALAPPDATA\mail\client_secret.json" `
-     --token-out "$env:LOCALAPPDATA\mail\gmail_sign_in.json"
-   ```
-
-   Then sign out of Google in that browser. The sorter doesn't need it, and a browser session could do far more than read mail.
-
-7. **Sort once.** The first run also installs the repo's packages. It sorts up to 50 messages from the last two days and changes nothing in Gmail:
-
-   ```powershell
-   uv run --project agent python -m personal_assistant_agent.mail.run `
-     --data "$env:LOCALAPPDATA\mail" --model qwen3.6:27b
-   ```
-
-   The output is counts only, so it's safe to share. If "from a sender Gmail confirmed" is close to zero, see Limits.
-
-**Back in your own account**
-
-8. **Check the lock.** This should say that access is denied:
+4. **Do the parts it asks you for:**
+   - **Google client:** it opens Google's [Personal mode](https://support.google.com/cloud/answer/15544987). Sign in only to the account whose mail you want sorted, create a new project, choose "Desktop app", read and accept the terms, and press "Download JSON" before you close the window. The script finds the file. The project is the sorter's own, not the calendar's. Only your account can use it, and its sign-in doesn't end after 7 days as it does in a project in "Testing".
+   - **Gmail API:** it opens the page in that project. Press "Enable".
+   - **Sign-in:** Google should ask only to view your email. Afterwards, sign out of Google in that browser. The sorter doesn't need it, and a browser session could do far more than read mail.
+   - **First run:** close games and Godot runs, then press Enter. It sorts up to 50 messages from the last two days. The output is counts only, so it's safe to share. If "from a sender Gmail confirmed" is close to zero, see Limits.
+5. **Back in your own account, check the lock.** This should say that access is denied:
 
    ```powershell
    dir C:\Users\mail-sorter\AppData\Local\mail
    ```
+
+If the script stops, it says why, and the same command goes on from there. Once everything is set up, that command only sorts new mail. It uses `qwen3.8:27b`. For another model that Ollama has, add `-Model` and its name. If the Gmail sign-in stops working, add `-SignInAgain`.
+
+Run every other command on this page as `mail-sorter` in the `personal-assistant` folder. If PowerShell doesn't find `uv`, open a new window.
 
 If your account is an administrator and you open `mail-sorter`'s folder in File Explorer, Windows offers "Continue". Don't press it: [it gives your account lasting access](https://support.microsoft.com/kb/950934), and every session in it too. For the same reason, don't run assistant sessions as administrator.
 

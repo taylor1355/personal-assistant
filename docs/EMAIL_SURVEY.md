@@ -20,7 +20,7 @@ First do the setup in [EMAIL_SORTER.md](EMAIL_SORTER.md). Then run all of this a
 
    ```powershell
    uv run --project agent python -m personal_assistant_agent.mail.survey `
-     --data "$env:LOCALAPPDATA\mail" --model qwen3.6:27b
+     --data "$env:LOCALAPPDATA\mail" --model qwen3.8:27b
    ```
 
    It reads up to 500 messages and asks the model two questions about each. Ctrl+C stops it, and the same command goes on from there.
