@@ -29,8 +29,6 @@ Run only what your change touches, but run it honestly:
   - `uv run --project agent ruff check agent`
   - `uv run --project agent mypy agent/src`
   - `uv run --project agent pytest agent/tests -q` — **run tests TWICE**, report both runs' pass/fail counts. If the second run differs, STOP and investigate flakiness; do not report PASS. New code should land at the project's 90% branch-coverage bar (`--cov=agent/src --cov-branch`).
-- **Go** (if `executor/` or `sync/` changed):
-  - `cd <mod> && go vet ./...` and `go test ./... -count=1` (twice, same rule).
 - **TypeScript** (if `tools/linear-pm/` changed): build it and smoke `bash tools/linear whoami`.
 
 Report `Tests: PASS` only if **both runs passed AND static analysis passed**. Otherwise report `Tests: FLAKY` or `Tests: FAIL` and describe what happened. A green suite does not excuse a skipped static-analysis pass.

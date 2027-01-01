@@ -78,8 +78,6 @@ Check the diff against project standards:
 ```bash
 uv run --project agent ruff check agent
 uv run --project agent mypy agent/src
-cd executor && go vet ./... && cd ..
-cd sync && go vet ./... && cd ..
 ```
 
 Note any new warnings or errors introduced by this PR (compare against known pre-existing issues).
@@ -92,10 +90,6 @@ uv run --project agent pytest agent/tests 2>&1 | tee /tmp/review_tests.txt | tai
 
 # Branch coverage on the unit layer
 uv run --project agent pytest agent/tests --cov=agent/src --cov-branch --cov-report=term-missing
-
-# Go services (when present)
-cd executor && go test ./... -count=1 && cd ..
-cd sync && go test ./... -count=1 && cd ..
 
 # Find failures
 grep -E "FAIL|ERROR" /tmp/review_tests.txt

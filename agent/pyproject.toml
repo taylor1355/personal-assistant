@@ -5,22 +5,15 @@ build-backend = "hatchling.build"
 [project]
 name = "personal-assistant-agent"
 version = "0.0.1"
-description = "NeMo-based agent core for personal-assistant"
+description = "Shared package for personal-assistant: the proposal applier, Linear access, memory and mail"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
 license = { text = "MIT" }
 authors = [{ name = "Taylor" }]
 
 dependencies = [
-  # NeMo Agent Toolkit — core + LangChain integration for tool-calling style agents.
-  "nvidia-nat[langchain]>=1.0",
-  # Provider SDK for v0.
-  "anthropic>=0.40",
-  # Config + CLI + filesystem primitives.
   "pydantic>=2.7",
   "pyyaml>=6.0",
-  "typer>=0.12",
-  "watchfiles>=0.22",
 ]
 
 [dependency-groups]
@@ -37,10 +30,11 @@ dev = [
   # The pa_mcp server's SDK, so its tests can import it. 2.x renamed FastMCP and
   # the server does not start on it.
   "mcp>=1.2,<2",
+  # Windows has no time zone data of its own, and the tests use real zones.
+  "tzdata>=2024.1; sys_platform == 'win32'",
 ]
 
 [project.scripts]
-personal-assistant-agent = "personal_assistant_agent.cli:app"
 # Host-side proposal applier — a SEPARATE process from the agent. Holds vault
 # write access; run by cron or manually, never exposed as an agent tool.
 apply-proposals = "personal_assistant_agent.applier:main"
@@ -56,10 +50,5 @@ target-version = "py311"
 select = ["E", "F", "I", "B", "UP", "N"]
 
 [tool.ruff.lint.per-file-ignores]
-# Typer idiom: function-default `typer.Option(...)` is the documented call
-# convention; B008 fires a false positive on every CLI parameter.
-"src/personal_assistant_agent/cli.py" = ["B008"]
-# Test mocks intentionally mirror SDK class names (Anthropic's `messages`
-# attribute is lowercase) and reference upper-case identifiers (PA team
-# key, AGENT_NAME, LinearError) in test names themselves.
+# Test names may hold the upper-case identifiers that they test (LinearError, PA).
 "tests/**/*.py" = ["N801", "N802"]

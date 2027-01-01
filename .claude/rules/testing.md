@@ -12,17 +12,11 @@ uv run --project agent pytest agent/tests -v
 uv run --project agent pytest agent/tests/test_linear_cli.py -v
 
 # One test
-uv run --project agent pytest agent/tests/test_root.py::test_handle_wake_emits_proposals -v
+uv run --project agent pytest agent/tests/test_linear_cli.py::test_done_passes_through -v
 
 # Save output for grep
 uv run --project agent pytest agent/tests 2>&1 | tee /tmp/pytest.txt
 grep -E "FAIL|ERROR" /tmp/pytest.txt
-```
-
-Go service tests:
-
-```bash
-cd executor && go test ./... -v -count=1
 ```
 
 The unit suite must finish in < 5s; if it slows down, that's a signal — the codebase is dragging in expensive deps somewhere or a test is hitting a real network. Investigate.
@@ -60,11 +54,9 @@ Behavioral tests don't aim for branch coverage; they aim to **catch regressions 
 ```bash
 uv run --project agent ruff check agent
 uv run --project agent mypy agent/src
-cd executor && go vet ./...
-cd sync && go vet ./...
 ```
 
-The `code-quality` agent does all four in `fix-loop` mode and surfaces what to fix. Don't commit with new lint errors — the `pr` skill will block at Phase 1 anyway.
+The `code-quality` agent does both in `fix-loop` mode and surfaces what to fix. Don't commit with new lint errors — the `pr` skill will block at Phase 1 anyway.
 
 CI (`.github/workflows/ci.yml`) runs the Python tests, ruff and mypy on Linux and Windows and type-checks the Linear CLI. `ci-gate` is the single check that summarizes them.
 

@@ -65,7 +65,7 @@ When auditing, check the project's anti-pattern documentation (`CLAUDE.md`, `doc
 **Project-specific anti-patterns to watch for** (from `docs/ARCHITECTURE.md`):
 - **Agent writes outside the proposal queue** — the agent container must never mutate user state directly. All writes go through `proposal_enqueue`.
 - **Executor trusting unvalidated proposals** — the executor must validate every proposal against its typed schema before applying. Missing validation = critical.
-- **Hardcoded user paths / accounts / keys** — must come from `config/user.yaml`, `config/providers.yaml`, or `.env`.
+- **Hardcoded user paths / accounts / keys** — must come from `config/user.yaml` or `.env`.
 - **Sync daemon touching the user's vault outside expected directories** — sync's write scope is constrained; out-of-scope writes are violations.
 - **Cross-container writes to `/data/vault` outside `00 - Assistant/`** — the agent's vault copy is read-only for the user's folders; only `00 - Assistant/` is writable by the executor on its behalf.
 

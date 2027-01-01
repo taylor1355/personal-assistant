@@ -1,33 +1,23 @@
 # agent
 
-Python agent core for `personal-assistant`, built on the NVIDIA NeMo Agent Toolkit.
-
-## Running
-
-From the repo root:
+The Python package that the live assistant shares. It holds no agent of its own: [Hermes](../README.md#what-runs-today) runs the model, and [`pa_mcp/`](../pa_mcp/README.md) gives it tools.
 
 ```bash
-# One-time: install deps into a uv-managed venv.
-uv sync --project agent
-
-# Manual wake (v0 only entrypoint).
-uv run --project agent personal-assistant-agent wake --reason=manual-test
-```
-
-Or via compose:
-
-```bash
-docker compose run --rm agent wake --reason=manual-test
+uv sync --project agent                      # from the repo root
+uv run --project agent pytest agent/tests -q
 ```
 
 ## Layout
 
 ```
 src/personal_assistant_agent/
-  cli.py          # typer app — `wake` is the v0 entrypoint
-  agents/         # root + subagent definitions  (coming next)
-  tools/          # proposal_enqueue, vault_read (coming next)
-  providers/      # provider abstraction over Anthropic / OpenRouter / Ollama (later)
+  applier.py            applies approved proposals; a scheduled task on the PC
+  models.py             the proposal format, as Pydantic models
+  google_calendar.py    read-only calendar access
+  tools/                vault_read, proposal_enqueue, linear_cli
+  memory/               vault map, finished issues, continuity between days
+  mail/                 the email sorter (docs/EMAIL_SORTER.md)
+  listings/             the listing watcher (docs/LISTING_WATCHER.md)
+  pc_jobs/              the queue of jobs for the PC (docs/PC_JOBS.md)
+  orchestrator_check/   tries a model on made-up tasks with the real tool list
 ```
-
-See [../docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) for the full design.
