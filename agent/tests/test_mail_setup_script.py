@@ -1,6 +1,7 @@
 """The email sorter's setup script, as far as it can be tested without a mailbox."""
 from __future__ import annotations
 
+import inspect
 import os
 import re
 import subprocess
@@ -9,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from personal_assistant_agent.mail import scheduled
+from personal_assistant_agent.mail import room, scheduled
 from personal_assistant_agent.mail.run import SIGN_IN_FILE
 
 _ROOT = Path(__file__).resolve().parents[2]
@@ -35,6 +36,15 @@ def test_script_and_program_agree():
     assert f'"{SIGN_IN_FILE}"' in script
     assert f'"{scheduled.RESULTS}"' in script
     assert f'"{scheduled.__name__}"' in script
+
+
+def test_windows_stops_a_run_only_after_it_had_time_to_finish():
+    hours = re.search(
+        r"-ExecutionTimeLimit \(New-TimeSpan -Hours (\d+)\)", _SCRIPT.read_text(encoding="ascii")
+    )
+    assert hours is not None
+    minutes = inspect.signature(room.Room).parameters["minutes"].default
+    assert int(hours.group(1)) * 60 >= minutes + 10
 
 
 def _run(tmp_path: Path, *options: str) -> subprocess.CompletedProcess[str]:
