@@ -156,6 +156,10 @@ class LinearClient:
             states.append(parsed.to_issue_state())
         return states
 
+    def queued_jobs(self) -> str:
+        """Open jobs for the PC, one JSON object per line (``pc_jobs/queue.py`` reads them)."""
+        return self._run("queued-jobs")
+
     # --- Auto-applied writes ---
 
     def create(
@@ -223,6 +227,8 @@ class LinearClient:
             env=env,
             input=stdin,
             check=False,
+            # A caller without a console, such as a scheduled task, would flash one up.
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         if result.returncode != 0:
             raise LinearError(result.returncode, result.stdout, result.stderr, cmd)
