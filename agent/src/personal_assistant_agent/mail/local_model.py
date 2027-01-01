@@ -36,11 +36,12 @@ _MIN_WEIGHT_BYTES = 10_000_000
 
 _CATEGORIES = {
     Category.personal: "written by a person to this reader, or about their own affairs,"
-    " also when a site or app passes it on",
+    " also when a site or app passes on their words",
     Category.newsletter: "regular reading the reader signed up for",
     Category.marketing: "an offer, deals, tips or other promotion, or a request for a donation,"
     " a review or a survey answer",
-    Category.receipt: "a record of an order, a payment, a transfer, a trade, a bill or a booking",
+    Category.receipt: "a bill, or a record of an order, a payment, a transfer, a trade"
+    " or a booking",
     Category.calendar: "an invitation to an event, an appointment reminder, or a change to one",
     Category.notification: "an automatic message from an account, app or service,"
     " such as news of a delivery, a statement to view, a failed payment or a change of terms",

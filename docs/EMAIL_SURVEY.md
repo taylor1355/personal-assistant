@@ -86,7 +86,8 @@ The test isn't weighted like real mail. Some of its kinds, such as deliveries an
 
 | Mail | Category |
 |---|---|
-| Bill, payment, transfer or trade that went through | receipt |
+| Bill, paid or still due | receipt |
+| Payment, transfer or trade that went through | receipt |
 | Payment that failed | notification |
 | Statement or document to view, change of terms, activity in an app | notification |
 | Product tips, deals the reader signed up for, a price drop on a wishlist | marketing |
