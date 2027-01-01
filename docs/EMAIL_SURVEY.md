@@ -1,6 +1,6 @@
 # Email survey (PA-24)
 
-The sorter's model test is 34 made-up emails. This measures how real mail differs from them, on the PC, and prints counts only. It answers three questions:
+The sorter's model test is 59 made-up emails. This measures how real mail differs from them, on the PC, and prints counts only. It answers three questions:
 
 1. **What kinds of mail come in, and which have no made-up email?**
 2. **How often is the sorter right on real mail, and what do its mistakes cost?**
@@ -68,31 +68,36 @@ No kind names a subject that people may want to keep to themselves, such as heal
 
 Spam isn't covered, because Gmail keeps it out before the sorter sees it.
 
-## Gaps visible without any real mail
+## What a sample of real mail showed
 
-This part is reasoning about the test and the code, not evidence from a mailbox. The survey shows which of these matter.
+An assistant session read a random sample of the user's mail with read-only access and compared it with the test. Only the lessons are here, because this file is public. The sample was sorted by sender, subject and first lines, so it shows which mail the test lacked, not how often the sorter is right. No model has been graded on it.
 
-**Kinds with no made-up email.** Nine of the 22 kinds: bills, documents ready to view, appointment reminders, sign-in codes, social activity, alerts for new matches, product news, requests for a review or donation, and mail to a group. Four more have only one. Marketing has six, two of them attacks on the model.
+**Covered by the made-up test.** Every kind has at least one email, and these forms do too:
 
-**The form of the mail.** Every made-up email is 67 to 202 characters of plain text. The sorter reads up to 6,000, and the test skips the parser. So these are untested together with the model:
+- a person writing through a service's address, such as a host on a booking site, who waits for an answer
+- one address that sends both promotions and something that matters, such as a change of terms
+- a promotion dressed as a reply or as a statement
+- a long newsletter that asks for replies, and a reply with the older conversation below it
+- an offer whose plain text is only the footer
 
-- long mail, and mail that is cut off
-- HTML-only mail, and mail whose text is all in pictures
-- a plain part that only says "view this in your browser", which the sorter reads instead of the HTML
-- a reply with the older conversation quoted below it
+The test isn't weighted like real mail. Some of its kinds, such as deliveries and pitches, are far more common in it than in a mailbox, so "category right" isn't the share of real mail that would be right.
 
-**Mail that fits two categories.** A parcel notice was the first miss of this type, so news of a delivery now counts as a notification by definition.
+**Where mail fits two categories,** the definitions in `local_model.py` settle it:
 
-| Mail | Could be |
+| Mail | Category |
 |---|---|
-| Bill, "your statement is ready" | receipt or notification |
-| Appointment reminder | calendar or notification |
-| Product tips and news | newsletter, marketing or notification |
-| Alert for new listings or prices | newsletter, marketing or notification |
-| Message to a club or class | personal, newsletter or other |
-| Request for a review or donation | marketing, cold_email or other |
+| Bill, paid or still due | receipt |
+| Payment, transfer or trade that went through | receipt |
+| Payment that failed | notification |
+| Statement or document to view, change of terms, activity in an app | notification |
+| Product tips, deals the reader signed up for, a price drop on a wishlist | marketing |
+| Request for a donation, a review or a survey answer | marketing |
+| New match for a saved search, notice to all residents | notification |
+| Appointment reminder | calendar |
 
-**Two gaps in the design, not the test:**
+**What the test can't catch.** It gives the model its text directly, so it skips the parser. Three forms of real mail need the parser's help: page source sent as the plain part, a plain part that is only a footer, and long tracking links. `test_mail_message.py` covers those. An offer that is all pictures stays unreadable.
 
-- **Mail that needs something done but no reply.** A failed payment, a form to sign or a bill due soon can only be `needs_reply: false`. That makes it look the same as mail to put aside, and a rule for its sender would do so without asking the model. The judging step counts this mail.
-- **Senders that mix.** A comment from a shared document can wait for an answer while most mail from that address doesn't. Five that don't can earn the address a rule proposal, and `rules.py` assumes that such mail never needs a reply. The survey counts regular senders who got more than one category.
+**Open, in the design:**
+
+- **Mail that needs something done but no reply.** A failed payment, a form to sign or a change of terms with a deadline can only be `needs_reply: false`. That makes it look the same as mail to put aside, and a rule for its sender would do so without asking the model. The judging step counts this mail.
+- **Senders that mix.** Five messages that don't matter can earn an address a rule proposal, and `rules.py` assumes that such mail never needs a reply. The survey counts regular senders who got more than one category.

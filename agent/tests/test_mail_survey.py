@@ -226,18 +226,27 @@ def test_another_model_reads_the_same_mail_and_is_not_asked_for_kinds(
 # --- what is printed ---------------------------------------------------------
 
 
+def test_names_the_kinds_that_neither_the_mail_nor_the_test_has(
+    store: SurveyStore, plan: Plan, mailbox: FakeMailbox, monkeypatch: pytest.MonkeyPatch
+):
+    without_bills = [s for s in survey_report.load_samples() if s.kind is not Kind.bill]
+    monkeypatch.setattr(survey_report, "load_samples", lambda: without_bills)
+    go(store, plan, mailbox)
+    lines = survey_report.survey_lines(store, plan, MODEL)
+    assert "  in neither: bill, other" in lines
+
+
 def test_prints_rounded_counts_beside_the_test(
     store: SurveyStore, plan: Plan, mailbox: FakeMailbox
 ):
     go(store, plan, mailbox)
     lines = survey_report.survey_lines(store, plan, MODEL)
     assert lines[1:3] == ["received: about 25 messages", "read: 24 of them, picked at random"]
-    assert "  newsletter: 10 (42%) | 3" in lines  # 12
-    assert "  receipt: 10 (42%) | 3" in lines
-    assert "  personal: under 5 | 5" in lines
+    assert "  newsletter: 10 (42%) | 4" in lines  # 12
+    assert "  receipt: 10 (42%) | 6" in lines
+    assert "  personal: under 5 | 8" in lines
     assert "  cold_email: none | 3" in lines
     assert "  delivery: 10 (42%) | 7" in lines
-    assert any(line.startswith("  in neither: ") and "bill" in line for line in lines)
     assert "it agrees with this model on 19 of 22" in lines
     assert "  in rarer ways: under 5" in lines  # 3 receipts that the service calls newsletters
     assert not any("here," in line for line in lines)

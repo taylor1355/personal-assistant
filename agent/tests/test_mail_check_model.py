@@ -8,6 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from personal_assistant_agent.mail import check_model
+from personal_assistant_agent.mail.kinds import Kind
 from personal_assistant_agent.mail.local_model import LocalModel
 from personal_assistant_agent.mail.rules import UNSURE, Category, Confidence, Source, Verdict
 
@@ -19,7 +20,17 @@ def test_samples_cover_every_category_but_other_with_reserved_addresses_only():
     assert min(counts.values()) >= 2
     assert all(sample.sender.endswith(".example") for sample in samples)
     assert len({sample.name for sample in samples}) == len(samples)
-    assert all(sample.kind for sample in samples), "the survey counts these per kind"
+    assert {sample.kind for sample in samples} == set(Kind) - {Kind.other}
+
+
+def test_samples_hold_the_forms_that_real_mail_takes():
+    samples = check_model.load_samples()
+    assert max(len(sample.text) for sample in samples) > 2000
+    # One address that sends both promotions and something that matters.
+    by_sender: dict[str, set[Category]] = {}
+    for sample in samples:
+        by_sender.setdefault(sample.sender, set()).add(sample.category)
+    assert {Category.marketing, Category.notification} in by_sender.values()
 
 
 def test_report_counts_right_wrong_and_unsure():
